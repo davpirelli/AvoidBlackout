@@ -29,6 +29,10 @@
                 "data": {
                     "managed_entities": "Devices in priority order"
                 }
+            },
+            "confirm": {
+                "title": "Summary",
+                "description": "Sensors: {sensors_count}\nThreshold: {threshold} W\nDebounce: {debounce} s\nDevices: {devices_count}\nTest mode: {test_mode}"
             }
         },
         "error": {

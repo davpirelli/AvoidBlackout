@@ -26,6 +26,8 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.NUMBER]
 
+FRONTEND_REGISTERED_KEY = f"{DOMAIN}_frontend_registered"
+
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Setup dell'integrazione (non usato, usiamo config flow).
@@ -54,34 +56,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _LOGGER.info("Setup integrazione AvoidBlackout per entry %s", entry.entry_id)
 
     # 1. Registra risorsa Lovelace custom per la card (prima di tutto!)
-    from homeassistant.components.frontend import add_extra_js_url
-    import os
-
-    # Crea il percorso statico per servire i file dalla cartella www dell'integrazione
-    static_path = "/avoidblackout_static"
-    local_path = os.path.join(os.path.dirname(__file__), "www")
-    
-    # Registrazione del percorso statico tramite API async (HA 2024.7+).
-    # L'API sincrona register_static_path è deprecata e su alcune versioni non
-    # garantisce che il file sia servito prima del primo render della dashboard,
-    # causando l'errore "Custom element not found: avoidblackout-card" al refresh.
-    from homeassistant.components.http import StaticPathConfig
-    await hass.http.async_register_static_paths([
-        StaticPathConfig(static_path, local_path, True)
-    ])
-    
-    # Aggiunge la card al frontend con un parametro versione per forzare il refresh della cache browser
-    version = "1.2.1" # Dovrebbe corrispondere al manifest
-    card_url = f"{static_path}/avoidblackout-card.js?v={version}"
-    add_extra_js_url(hass, card_url)
-
-    # Registra la card anche come Lovelace dashboard resource.
-    # add_extra_js_url da solo non garantisce che lo script sia eseguito PRIMA
-    # del primo render della dashboard al refresh: Lovelace tenta di istanziare
-    # avoidblackout-card mentre il browser sta ancora scaricando il JS, causando
-    # "Custom element doesn't exist". Registrando come resource di Lovelace, lo
-    # script viene caricato in modo bloccante prima del bootstrap della dashboard.
-    await _async_register_lovelace_resource(hass, card_url)
+    await _async_register_frontend(hass)
 
     # 2. Continua con il setup normale
     # Recupera configurazione unendo data e options
@@ -124,6 +99,47 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     return True
+
+
+async def _async_register_frontend(hass: HomeAssistant) -> None:
+    """Serve il JS della card e lo registra nel frontend.
+
+    Eseguito una sola volta per avvio di HA: i reload della entry non
+    ripetono la registrazione. Separato dal setup anche per poterlo
+    escludere nei test, dove frontend e lovelace non sono caricati.
+    """
+    if hass.data.get(FRONTEND_REGISTERED_KEY):
+        return
+    hass.data[FRONTEND_REGISTERED_KEY] = True
+
+    from homeassistant.components.frontend import add_extra_js_url
+    import os
+
+    # Crea il percorso statico per servire i file dalla cartella www dell'integrazione
+    static_path = "/avoidblackout_static"
+    local_path = os.path.join(os.path.dirname(__file__), "www")
+    
+    # Registrazione del percorso statico tramite API async (HA 2024.7+).
+    # L'API sincrona register_static_path è deprecata e su alcune versioni non
+    # garantisce che il file sia servito prima del primo render della dashboard,
+    # causando l'errore "Custom element not found: avoidblackout-card" al refresh.
+    from homeassistant.components.http import StaticPathConfig
+    await hass.http.async_register_static_paths([
+        StaticPathConfig(static_path, local_path, True)
+    ])
+    
+    # Aggiunge la card al frontend con un parametro versione per forzare il refresh della cache browser
+    version = "1.2.1" # Dovrebbe corrispondere al manifest
+    card_url = f"{static_path}/avoidblackout-card.js?v={version}"
+    add_extra_js_url(hass, card_url)
+
+    # Registra la card anche come Lovelace dashboard resource.
+    # add_extra_js_url da solo non garantisce che lo script sia eseguito PRIMA
+    # del primo render della dashboard al refresh: Lovelace tenta di istanziare
+    # avoidblackout-card mentre il browser sta ancora scaricando il JS, causando
+    # "Custom element doesn't exist". Registrando come resource di Lovelace, lo
+    # script viene caricato in modo bloccante prima del bootstrap della dashboard.
+    await _async_register_lovelace_resource(hass, card_url)
 
 
 async def _async_register_lovelace_resource(hass: HomeAssistant, url: str) -> None:
@@ -294,8 +310,9 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
         if not from_entity:
             # Modifica dall'options flow → applica al coordinator e manager
-            coordinator.update_threshold(new_threshold)
+            # Prima il manager: il coordinator notifica subito il sensore di stato
             manager.update_threshold(new_threshold)
+            coordinator.update_threshold(new_threshold)
 
         # Aggiorna il number entity per tenerlo sincronizzato (se non è stato lui a cambiare)
         threshold_entity = data.get("threshold_entity")

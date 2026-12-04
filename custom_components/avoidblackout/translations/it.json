@@ -29,6 +29,10 @@
                 "data": {
                     "managed_entities": "Dispositivi in ordine di priorità"
                 }
+            },
+            "confirm": {
+                "title": "Riepilogo",
+                "description": "Sensori: {sensors_count}\nSoglia: {threshold} W\nDebounce: {debounce} s\nDispositivi: {devices_count}\nModalità test: {test_mode}"
             }
         },
         "error": {
