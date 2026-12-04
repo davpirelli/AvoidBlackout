@@ -3,85 +3,269 @@
         "step": {
             "user": {
                 "title": "Benvenuto in AvoidBlackout",
-                "description": "Proteggi la tua rete elettrica gestendo i carichi in eccesso.\n\nVuoi attivare la Modalità Test (test_mode)? In questa modalità i dispositivi non verranno realmente spenti, ma riceverai solo le notifiche.",
+                "description": "Proteggi la tua rete elettrica gestendo i carichi in eccesso.\n\nVuoi attivare la Modalità Test? In questa modalità i dispositivi non vengono spenti davvero: ricevi solo eventi e notifiche.",
                 "data": {
                     "test_mode": "Modalità Test"
                 }
             },
             "sensors": {
-                "title": "Sensori di Potenza",
-                "description": "Seleziona i sensori che misurano la potenza totale consumata (W). Puoi selezionarne più di uno, verranno sommati.",
+                "title": "Sensori di potenza",
+                "description": "Seleziona i sensori che misurano la potenza totale consumata (W). Se ne selezioni più di uno, vengono sommati.",
                 "data": {
-                    "power_sensors": "Sensori di Potenza"
+                    "power_sensors": "Sensori di potenza"
                 }
             },
             "threshold": {
-                "title": "Soglia e Debounce",
+                "title": "Soglia e debounce",
                 "description": "Imposta il limite massimo di potenza e il tempo di attesa prima di intervenire.",
                 "data": {
-                    "max_threshold": "Soglia Massima (W)",
-                    "debounce_time": "Tempo di Debounce (s)"
+                    "max_threshold": "Soglia massima (W)",
+                    "debounce_time": "Tempo di debounce (s)"
                 }
             },
             "devices": {
-                "title": "Dispositivi da Gestire",
-                "description": "Seleziona i dispositivi da spegnere in ordine di priorità (il primo della lista verrà spento per primo).",
+                "title": "Dispositivi da gestire",
+                "description": "Seleziona i dispositivi da spegnere in ordine di priorità (il primo della lista viene spento per primo).",
                 "data": {
                     "managed_entities": "Dispositivi in ordine di priorità"
                 }
+            },
+            "restore": {
+                "title": "Ripristino automatico",
+                "description": "Come vengono riaccesi i carichi sganciati. I carichi vengono ripristinati in ordine inverso (l'ultimo spento è il primo a tornare).",
+                "data": {
+                    "restore_mode": "Modalità di ripristino",
+                    "min_off_time": "Tempo minimo di spegnimento",
+                    "restore_delay": "Attesa ripristino (modalità a tempo)",
+                    "restore_margin": "Margine di sicurezza (modalità intelligente)",
+                    "restore_stable_time": "Durata del margine (modalità intelligente)",
+                    "restore_max_attempts": "Tentativi massimi",
+                    "manual_restore_only": "Solo ripristino manuale"
+                },
+                "data_description": {
+                    "restore_mode": "Disattivato: solo manuale. A tempo: dopo un tempo fisso, se il consumo è sotto soglia. Intelligente: quando c'è margine sufficiente per il carico.",
+                    "min_off_time": "Un carico non viene mai riacceso prima di questo tempo (protegge compressori e pompe di calore).",
+                    "restore_delay": "Minuti dopo lo sgancio prima di provare a riaccendere il carico.",
+                    "restore_margin": "Margine extra richiesto: consumo + potenza del carico + margine deve restare sotto la soglia.",
+                    "restore_stable_time": "Il margine deve durare almeno questo tempo prima di riaccendere il carico.",
+                    "restore_max_attempts": "Se un carico riacceso provoca di nuovo il sovraccarico per questo numero di volte di fila, il suo ripristino automatico viene sospeso.",
+                    "manual_restore_only": "Questi carichi non vengono mai riaccesi automaticamente (es. stufette, fornelli): li riaccendi tu dalla card o dal dispositivo."
+                }
+            },
+            "notifications": {
+                "title": "Notifiche",
+                "description": "Notifiche dirette su sgancio e ripristino dei carichi. Puoi anche creare automazioni tue con i trigger del dispositivo AvoidBlackout.",
+                "data": {
+                    "notify_entities": "Entità notify",
+                    "notify_services": "Servizi notify",
+                    "notify_persistent": "Notifica in Home Assistant",
+                    "notify_on_restore": "Notifica al ripristino"
+                },
+                "data_description": {
+                    "notify_entities": "Entità notify di nuovo tipo (notify.*).",
+                    "notify_services": "Servizi notify legacy, es. notify.mobile_app_mio_telefono (app Companion).",
+                    "notify_persistent": "Mostra una notifica persistente nella barra laterale di Home Assistant.",
+                    "notify_on_restore": "Invia una notifica anche quando un carico viene riacceso."
+                }
+            },
+            "confirm": {
+                "title": "Riepilogo",
+                "description": "Sensori: {sensors_count}\nSoglia: {threshold} W\nDebounce: {debounce} s\nDispositivi: {devices_count}\nRipristino: {restore_mode}\nDestinatari notifiche: {notify_count}\nModalità test: {test_mode}"
             }
         },
         "error": {
-            "invalid_power_sensors": "Uno o più sensori selezionati non sono validi.",
+            "invalid_power_sensors": "Uno o più sensori selezionati non sono sensori di potenza validi (W).",
             "no_devices_selected": "Devi selezionare almeno un dispositivo da gestire.",
             "threshold_invalid": "Soglia non valida.",
             "debounce_invalid": "Tempo di debounce non valido.",
             "cannot_connect": "Impossibile connettersi.",
             "unknown": "Errore sconosciuto.",
+            "invalid_input": "Dati non validi.",
             "duplicate_device": "Dispositivo selezionato più volte. Seleziona ogni dispositivo una sola volta.",
-            "missing_devices": "Mancano dei dispositivi."
+            "missing_devices": "Tutti i dispositivi devono essere assegnati."
         }
     },
     "options": {
         "step": {
             "init": {
                 "title": "Configura AvoidBlackout",
+                "menu_options": {
+                    "general": "Generale (sensori, soglia, dispositivi)",
+                    "restore": "Ripristino automatico",
+                    "notifications": "Notifiche",
+                    "reorder": "Riordina la priorità dei dispositivi"
+                }
+            },
+            "general": {
+                "title": "Generale",
                 "data": {
-                    "power_sensors": "Sensori di Potenza",
-                    "max_threshold": "Soglia Massima (W)",
-                    "debounce_time": "Tempo di Debounce (s)",
+                    "power_sensors": "Sensori di potenza",
+                    "max_threshold": "Soglia massima (W)",
+                    "debounce_time": "Tempo di debounce (s)",
                     "managed_entities": "Dispositivi gestiti",
-                    "test_mode": "Modalità Test",
-                    "reorder_devices": "Riordina la priorità dei dispositivi"
+                    "test_mode": "Modalità Test"
+                }
+            },
+            "restore": {
+                "title": "Ripristino automatico",
+                "description": "Come vengono riaccesi i carichi sganciati. I carichi vengono ripristinati in ordine inverso (l'ultimo spento è il primo a tornare).",
+                "data": {
+                    "restore_mode": "Modalità di ripristino",
+                    "min_off_time": "Tempo minimo di spegnimento",
+                    "restore_delay": "Attesa ripristino (modalità a tempo)",
+                    "restore_margin": "Margine di sicurezza (modalità intelligente)",
+                    "restore_stable_time": "Durata del margine (modalità intelligente)",
+                    "restore_max_attempts": "Tentativi massimi",
+                    "manual_restore_only": "Solo ripristino manuale"
+                },
+                "data_description": {
+                    "restore_mode": "Disattivato: solo manuale. A tempo: dopo un tempo fisso, se il consumo è sotto soglia. Intelligente: quando c'è margine sufficiente per il carico.",
+                    "min_off_time": "Un carico non viene mai riacceso prima di questo tempo (protegge compressori e pompe di calore).",
+                    "restore_delay": "Minuti dopo lo sgancio prima di provare a riaccendere il carico.",
+                    "restore_margin": "Margine extra richiesto: consumo + potenza del carico + margine deve restare sotto la soglia.",
+                    "restore_stable_time": "Il margine deve durare almeno questo tempo prima di riaccendere il carico.",
+                    "restore_max_attempts": "Se un carico riacceso provoca di nuovo il sovraccarico per questo numero di volte di fila, il suo ripristino automatico viene sospeso.",
+                    "manual_restore_only": "Questi carichi non vengono mai riaccesi automaticamente (es. stufette, fornelli): li riaccendi tu dalla card o dal dispositivo."
+                }
+            },
+            "notifications": {
+                "title": "Notifiche",
+                "description": "Notifiche dirette su sgancio e ripristino dei carichi. Puoi anche creare automazioni tue con i trigger del dispositivo AvoidBlackout.",
+                "data": {
+                    "notify_entities": "Entità notify",
+                    "notify_services": "Servizi notify",
+                    "notify_persistent": "Notifica in Home Assistant",
+                    "notify_on_restore": "Notifica al ripristino"
+                },
+                "data_description": {
+                    "notify_entities": "Entità notify di nuovo tipo (notify.*).",
+                    "notify_services": "Servizi notify legacy, es. notify.mobile_app_mio_telefono (app Companion).",
+                    "notify_persistent": "Mostra una notifica persistente nella barra laterale di Home Assistant.",
+                    "notify_on_restore": "Invia una notifica anche quando un carico viene riacceso."
                 }
             },
             "reorder": {
-                "title": "Riordina Priorità",
-                "description": "Assegna la posizione di priorità a ciascun dispositivo. Il dispositivo in posizione 0 sarà il primo ad essere spento.\nHai {count} dispositivi da assegnare."
+                "title": "Riordina priorità",
+                "description": "Assegna la posizione di priorità a ciascun dispositivo. Il dispositivo in posizione 0 sarà il primo a essere spento.\nHai {count} dispositivi da assegnare."
             }
         },
         "error": {
+            "invalid_power_sensors": "Uno o più sensori selezionati non sono sensori di potenza validi (W).",
+            "no_devices_selected": "Devi selezionare almeno un dispositivo da gestire.",
+            "threshold_invalid": "Soglia non valida.",
+            "debounce_invalid": "Tempo di debounce non valido.",
+            "cannot_connect": "Impossibile connettersi.",
+            "unknown": "Errore sconosciuto.",
+            "invalid_input": "Dati non validi.",
             "duplicate_device": "Dispositivo selezionato più volte. Seleziona ogni dispositivo una sola volta.",
             "missing_devices": "Tutti i dispositivi devono essere assegnati."
+        }
+    },
+    "selector": {
+        "restore_mode": {
+            "options": {
+                "off": "Disattivato (manuale)",
+                "timed": "A tempo",
+                "smart": "Intelligente (margine)"
+            }
         }
     },
     "entity": {
         "sensor": {
             "avoidblackout_status": {
-                "name": "AvoidBlackout Status",
+                "name": "Stato",
                 "state": {
                     "monitoring": "Monitoraggio",
                     "waiting": "In attesa",
                     "shedding": "Scollegamento carichi"
                 }
+            },
+            "shed_loads": {
+                "name": "Carichi sganciati"
+            }
+        },
+        "binary_sensor": {
+            "overload": {
+                "name": "Sovraccarico"
             }
         },
         "number": {
             "max_threshold": {
-                "name": "Soglia Massima"
+                "name": "Soglia massima"
             },
             "debounce_time": {
-                "name": "Tempo di Debounce"
+                "name": "Tempo di debounce"
+            }
+        },
+        "select": {
+            "restore_mode": {
+                "name": "Modalità di ripristino",
+                "state": {
+                    "off": "Disattivato (manuale)",
+                    "timed": "A tempo",
+                    "smart": "Intelligente (margine)"
+                }
+            }
+        },
+        "event": {
+            "activity": {
+                "name": "Attività",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "load_shed": "Carico sganciato",
+                            "load_restored": "Carico ripristinato",
+                            "overload_started": "Sovraccarico iniziato",
+                            "overload_ended": "Sovraccarico terminato",
+                            "restore_blocked": "Ripristino automatico sospeso"
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "device_automation": {
+        "trigger_type": {
+            "load_shed": "Carico sganciato",
+            "load_restored": "Carico ripristinato",
+            "overload_started": "Sovraccarico iniziato",
+            "overload_ended": "Sovraccarico terminato",
+            "restore_blocked": "Ripristino automatico sospeso"
+        }
+    },
+    "services": {
+        "simulate_overload": {
+            "name": "Simula sovraccarico",
+            "description": "Forza un ciclo di sgancio per testare le automazioni. Funziona solo in modalità test.",
+            "fields": {
+                "entry_id": {
+                    "name": "ID config entry",
+                    "description": "Opzionale: per impostazione predefinita il servizio si applica a tutte le istanze di AvoidBlackout."
+                }
+            }
+        },
+        "reset_history": {
+            "name": "Dimentica carichi sganciati",
+            "description": "Svuota l'elenco dei carichi sganciati senza riaccenderli.",
+            "fields": {
+                "entry_id": {
+                    "name": "ID config entry",
+                    "description": "Opzionale: per impostazione predefinita il servizio si applica a tutte le istanze di AvoidBlackout."
+                }
+            }
+        },
+        "restore_loads": {
+            "name": "Ripristina carichi",
+            "description": "Riaccende subito i carichi sganciati (tutti, o solo quelli indicati).",
+            "fields": {
+                "entry_id": {
+                    "name": "ID config entry",
+                    "description": "Opzionale: per impostazione predefinita il servizio si applica a tutte le istanze di AvoidBlackout."
+                },
+                "entity_id": {
+                    "name": "Carichi",
+                    "description": "Carichi da ripristinare (opzionale, predefinito: tutti)."
+                }
             }
         }
     }

@@ -3,85 +3,269 @@
         "step": {
             "user": {
                 "title": "Welcome to AvoidBlackout",
-                "description": "Protect your electrical network by managing excess loads.\n\nDo you want to enable Test Mode (test_mode)? In this mode, devices will not actually be turned off, but you will receive notifications only.",
+                "description": "Protect your electrical system by shedding excess loads.\n\nEnable Test Mode? In test mode devices are not really turned off: you only get events and notifications.",
                 "data": {
-                    "test_mode": "Test Mode"
+                    "test_mode": "Test mode"
                 }
             },
             "sensors": {
-                "title": "Power Sensors",
-                "description": "Select the sensors that measure total power consumption (W). You can select multiple sensors; their values will be summed.",
+                "title": "Power sensors",
+                "description": "Select the sensors measuring total power consumption (W). If you select more than one, they are summed.",
                 "data": {
-                    "power_sensors": "Power Sensors"
+                    "power_sensors": "Power sensors"
                 }
             },
             "threshold": {
-                "title": "Threshold and Debounce",
-                "description": "Set the maximum power limit and the wait time before intervention.",
+                "title": "Threshold and debounce",
+                "description": "Set the maximum power and how long to wait before acting.",
                 "data": {
-                    "max_threshold": "Max Threshold (W)",
-                    "debounce_time": "Debounce Time (s)"
+                    "max_threshold": "Maximum threshold (W)",
+                    "debounce_time": "Debounce time (s)"
                 }
             },
             "devices": {
-                "title": "Devices to Manage",
-                "description": "Select the devices to turn off in order of priority (the first one in the list will be turned off first).",
+                "title": "Managed devices",
+                "description": "Select the devices to turn off, in priority order (the first one is turned off first).",
                 "data": {
                     "managed_entities": "Devices in priority order"
                 }
+            },
+            "restore": {
+                "title": "Automatic restore",
+                "description": "How shed loads are turned back on. Loads are restored in reverse order (the last one turned off comes back first).",
+                "data": {
+                    "restore_mode": "Restore mode",
+                    "min_off_time": "Minimum off time",
+                    "restore_delay": "Restore delay (timed mode)",
+                    "restore_margin": "Safety margin (smart mode)",
+                    "restore_stable_time": "Stable headroom time (smart mode)",
+                    "restore_max_attempts": "Maximum attempts",
+                    "manual_restore_only": "Manual restore only"
+                },
+                "data_description": {
+                    "restore_mode": "Off: manual only. Timed: after a fixed time, if consumption is below the threshold. Smart: when there is enough headroom for the load.",
+                    "min_off_time": "A load is never turned back on before this time (protects compressors and heat pumps).",
+                    "restore_delay": "Minutes after shedding before trying to restore the load.",
+                    "restore_margin": "Extra headroom required: consumption + load power + margin must stay below the threshold.",
+                    "restore_stable_time": "The headroom must last for this long before the load is restored.",
+                    "restore_max_attempts": "If a restored load causes a new overload this many times in a row, automatic restore is suspended for it.",
+                    "manual_restore_only": "These loads are never turned back on automatically (e.g. heaters, hobs): turn them on yourself from the card or the device."
+                }
+            },
+            "notifications": {
+                "title": "Notifications",
+                "description": "Direct notifications on load shedding and restore. You can also build your own automations with the AvoidBlackout device triggers.",
+                "data": {
+                    "notify_entities": "Notify entities",
+                    "notify_services": "Notify services",
+                    "notify_persistent": "Home Assistant notification",
+                    "notify_on_restore": "Notify on restore"
+                },
+                "data_description": {
+                    "notify_entities": "New-style notify entities (notify.*).",
+                    "notify_services": "Legacy notify services, e.g. notify.mobile_app_my_phone (Companion app).",
+                    "notify_persistent": "Show a persistent notification in the Home Assistant sidebar.",
+                    "notify_on_restore": "Also send a notification when a load is turned back on."
+                }
+            },
+            "confirm": {
+                "title": "Summary",
+                "description": "Sensors: {sensors_count}\nThreshold: {threshold} W\nDebounce: {debounce} s\nDevices: {devices_count}\nRestore: {restore_mode}\nNotification targets: {notify_count}\nTest mode: {test_mode}"
             }
         },
         "error": {
-            "invalid_power_sensors": "One or more selected sensors are invalid.",
-            "no_devices_selected": "You must select at least one device to manage.",
+            "invalid_power_sensors": "One or more selected sensors are not valid power sensors (W).",
+            "no_devices_selected": "Select at least one device to manage.",
             "threshold_invalid": "Invalid threshold.",
             "debounce_invalid": "Invalid debounce time.",
             "cannot_connect": "Cannot connect.",
             "unknown": "Unknown error.",
-            "duplicate_device": "Duplicate device selected. Select each device only once.",
-            "missing_devices": "You must assign all devices."
+            "invalid_input": "Invalid input.",
+            "duplicate_device": "A device is selected more than once.",
+            "missing_devices": "All devices must be assigned."
         }
     },
     "options": {
         "step": {
             "init": {
                 "title": "Configure AvoidBlackout",
+                "menu_options": {
+                    "general": "General (sensors, threshold, devices)",
+                    "restore": "Automatic restore",
+                    "notifications": "Notifications",
+                    "reorder": "Reorder device priority"
+                }
+            },
+            "general": {
+                "title": "General",
                 "data": {
-                    "power_sensors": "Power Sensors",
-                    "max_threshold": "Max Threshold (W)",
-                    "debounce_time": "Debounce Time (s)",
+                    "power_sensors": "Power sensors",
+                    "max_threshold": "Maximum threshold (W)",
+                    "debounce_time": "Debounce time (s)",
                     "managed_entities": "Managed devices",
-                    "test_mode": "Test Mode",
-                    "reorder_devices": "Reorder Device Priority"
+                    "test_mode": "Test mode"
+                }
+            },
+            "restore": {
+                "title": "Automatic restore",
+                "description": "How shed loads are turned back on. Loads are restored in reverse order (the last one turned off comes back first).",
+                "data": {
+                    "restore_mode": "Restore mode",
+                    "min_off_time": "Minimum off time",
+                    "restore_delay": "Restore delay (timed mode)",
+                    "restore_margin": "Safety margin (smart mode)",
+                    "restore_stable_time": "Stable headroom time (smart mode)",
+                    "restore_max_attempts": "Maximum attempts",
+                    "manual_restore_only": "Manual restore only"
+                },
+                "data_description": {
+                    "restore_mode": "Off: manual only. Timed: after a fixed time, if consumption is below the threshold. Smart: when there is enough headroom for the load.",
+                    "min_off_time": "A load is never turned back on before this time (protects compressors and heat pumps).",
+                    "restore_delay": "Minutes after shedding before trying to restore the load.",
+                    "restore_margin": "Extra headroom required: consumption + load power + margin must stay below the threshold.",
+                    "restore_stable_time": "The headroom must last for this long before the load is restored.",
+                    "restore_max_attempts": "If a restored load causes a new overload this many times in a row, automatic restore is suspended for it.",
+                    "manual_restore_only": "These loads are never turned back on automatically (e.g. heaters, hobs): turn them on yourself from the card or the device."
+                }
+            },
+            "notifications": {
+                "title": "Notifications",
+                "description": "Direct notifications on load shedding and restore. You can also build your own automations with the AvoidBlackout device triggers.",
+                "data": {
+                    "notify_entities": "Notify entities",
+                    "notify_services": "Notify services",
+                    "notify_persistent": "Home Assistant notification",
+                    "notify_on_restore": "Notify on restore"
+                },
+                "data_description": {
+                    "notify_entities": "New-style notify entities (notify.*).",
+                    "notify_services": "Legacy notify services, e.g. notify.mobile_app_my_phone (Companion app).",
+                    "notify_persistent": "Show a persistent notification in the Home Assistant sidebar.",
+                    "notify_on_restore": "Also send a notification when a load is turned back on."
                 }
             },
             "reorder": {
-                "title": "Reorder Priority",
-                "description": "Assign priority position for each device. The device at position 0 will be the first to be turned off.\nYou have {count} devices to assign."
+                "title": "Reorder priority",
+                "description": "Assign a position to each device. The device in position 0 is turned off first.\nYou have {count} devices to assign."
             }
         },
         "error": {
-            "duplicate_device": "Duplicate device selected. Select each device only once.",
+            "invalid_power_sensors": "One or more selected sensors are not valid power sensors (W).",
+            "no_devices_selected": "Select at least one device to manage.",
+            "threshold_invalid": "Invalid threshold.",
+            "debounce_invalid": "Invalid debounce time.",
+            "cannot_connect": "Cannot connect.",
+            "unknown": "Unknown error.",
+            "invalid_input": "Invalid input.",
+            "duplicate_device": "A device is selected more than once.",
             "missing_devices": "All devices must be assigned."
+        }
+    },
+    "selector": {
+        "restore_mode": {
+            "options": {
+                "off": "Off (manual)",
+                "timed": "Timed",
+                "smart": "Smart (headroom)"
+            }
         }
     },
     "entity": {
         "sensor": {
             "avoidblackout_status": {
-                "name": "AvoidBlackout Status",
+                "name": "Status",
                 "state": {
                     "monitoring": "Monitoring",
                     "waiting": "Waiting",
-                    "shedding": "Shedding"
+                    "shedding": "Shedding loads"
                 }
+            },
+            "shed_loads": {
+                "name": "Shed loads"
+            }
+        },
+        "binary_sensor": {
+            "overload": {
+                "name": "Overload"
             }
         },
         "number": {
             "max_threshold": {
-                "name": "Max Threshold"
+                "name": "Maximum threshold"
             },
             "debounce_time": {
-                "name": "Debounce Time"
+                "name": "Debounce time"
+            }
+        },
+        "select": {
+            "restore_mode": {
+                "name": "Restore mode",
+                "state": {
+                    "off": "Off (manual)",
+                    "timed": "Timed",
+                    "smart": "Smart (headroom)"
+                }
+            }
+        },
+        "event": {
+            "activity": {
+                "name": "Activity",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "load_shed": "Load shed",
+                            "load_restored": "Load restored",
+                            "overload_started": "Overload started",
+                            "overload_ended": "Overload ended",
+                            "restore_blocked": "Automatic restore suspended"
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "device_automation": {
+        "trigger_type": {
+            "load_shed": "Load shed",
+            "load_restored": "Load restored",
+            "overload_started": "Overload started",
+            "overload_ended": "Overload ended",
+            "restore_blocked": "Automatic restore suspended"
+        }
+    },
+    "services": {
+        "simulate_overload": {
+            "name": "Simulate overload",
+            "description": "Forces a load shedding cycle to test automations. Works only in test mode.",
+            "fields": {
+                "entry_id": {
+                    "name": "Config entry ID",
+                    "description": "Optional: by default the service applies to every AvoidBlackout instance."
+                }
+            }
+        },
+        "reset_history": {
+            "name": "Forget shed loads",
+            "description": "Clears the list of shed loads without turning them back on.",
+            "fields": {
+                "entry_id": {
+                    "name": "Config entry ID",
+                    "description": "Optional: by default the service applies to every AvoidBlackout instance."
+                }
+            }
+        },
+        "restore_loads": {
+            "name": "Restore loads",
+            "description": "Turns shed loads back on immediately (all of them, or only the selected ones).",
+            "fields": {
+                "entry_id": {
+                    "name": "Config entry ID",
+                    "description": "Optional: by default the service applies to every AvoidBlackout instance."
+                },
+                "entity_id": {
+                    "name": "Loads",
+                    "description": "Loads to restore (optional, default: all)."
+                }
             }
         }
     }

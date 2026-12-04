@@ -2,413 +2,266 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
+import voluptuous as vol
+
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
-from homeassistant.const import CONF_NAME, Platform
 from .const import (
-    CONF_DEBOUNCE_TIME,
     CONF_MANAGED_ENTITIES,
     CONF_MAX_THRESHOLD,
     CONF_POWER_SENSORS,
     CONF_TEST_MODE,
+    DEVICE_NAME,
     DOMAIN,
-    SERVICE_SIMULATE_OVERLOAD,
     SERVICE_RESET_HISTORY,
+    SERVICE_RESTORE_LOADS,
+    SERVICE_SIMULATE_OVERLOAD,
+    STORAGE_KEY,
+    STORAGE_VERSION,
 )
 from .coordinator import PowerCoordinator
+from .notifier import Notifier
 from .power_manager import PowerManager
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.NUMBER]
+PLATFORMS: list[Platform] = [
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.EVENT,
+]
+
+# Chiavi che cambiano la struttura del sistema e richiedono un reload completo.
+# Tutte le altre (soglia, debounce, ripristino, notifiche) sono applicate a caldo.
+RELOAD_KEYS = {CONF_POWER_SENSORS, CONF_MANAGED_ENTITIES, CONF_TEST_MODE}
+
+STATIC_PATH = "/avoidblackout_static"
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+SERVICE_BASE_SCHEMA = vol.Schema({vol.Optional("entry_id"): cv.string})
+RESTORE_LOADS_SCHEMA = SERVICE_BASE_SCHEMA.extend(
+    {vol.Optional("entity_id"): cv.entity_ids}
+)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Setup dell'integrazione (non usato, usiamo config flow).
-
-    Args:
-        hass: Istanza Home Assistant
-        config: Configurazione da configuration.yaml
-
-    Returns:
-        True se setup completato
-    """
-    # L'integrazione usa solo config flow, non configuration.yaml
+    """Setup dell'integrazione: servizi (una sola volta) e risorse frontend."""
+    _async_register_services(hass)
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Setup dell'integrazione da config entry.
-
-    Args:
-        hass: Istanza Home Assistant
-        entry: Config entry creata dal config flow
-
-    Returns:
-        True se setup completato con successo
-    """
+    """Setup dell'integrazione da config entry."""
     _LOGGER.info("Setup integrazione AvoidBlackout per entry %s", entry.entry_id)
 
-    # 1. Registra risorsa Lovelace custom per la card (prima di tutto!)
-    from homeassistant.components.frontend import add_extra_js_url
-    import os
+    await _async_register_frontend(hass)
 
-    # Crea il percorso statico per servire i file dalla cartella www dell'integrazione
-    static_path = "/avoidblackout_static"
-    local_path = os.path.join(os.path.dirname(__file__), "www")
-    
-    # Registrazione del percorso statico tramite API async (HA 2024.7+).
-    # L'API sincrona register_static_path è deprecata e su alcune versioni non
-    # garantisce che il file sia servito prima del primo render della dashboard,
-    # causando l'errore "Custom element not found: avoidblackout-card" al refresh.
-    from homeassistant.components.http import StaticPathConfig
-    await hass.http.async_register_static_paths([
-        StaticPathConfig(static_path, local_path, True)
-    ])
-    
-    # Aggiunge la card al frontend con un parametro versione per forzare il refresh della cache browser
-    version = "1.2.1" # Dovrebbe corrispondere al manifest
-    card_url = f"{static_path}/avoidblackout-card.js?v={version}"
-    add_extra_js_url(hass, card_url)
-
-    # Registra la card anche come Lovelace dashboard resource.
-    # add_extra_js_url da solo non garantisce che lo script sia eseguito PRIMA
-    # del primo render della dashboard al refresh: Lovelace tenta di istanziare
-    # avoidblackout-card mentre il browser sta ancora scaricando il JS, causando
-    # "Custom element doesn't exist". Registrando come resource di Lovelace, lo
-    # script viene caricato in modo bloccante prima del bootstrap della dashboard.
-    await _async_register_lovelace_resource(hass, card_url)
-
-    # 2. Continua con il setup normale
-    # Recupera configurazione unendo data e options
     config = {**entry.data, **entry.options}
 
-    # Crea coordinator per monitoring
+    # Device virtuale creato esplicitamente: serve un device_id stabile per
+    # eventi e device trigger prima che le piattaforme vengano caricate.
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name=DEVICE_NAME,
+        manufacturer="AvoidBlackout",
+        model="PowerManager",
+    )
+
     coordinator = PowerCoordinator(hass, config)
+    notifier = Notifier(hass, entry.entry_id, config)
+    manager = PowerManager(hass, coordinator, notifier, entry.entry_id, device.id, config)
 
-    # Crea PowerManager per load shedding
-    manager = PowerManager(hass, coordinator, config)
-
-    # Salva nel hass.data per accesso globale
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = {
         "coordinator": coordinator,
         "manager": manager,
+        "notifier": notifier,
         "config": config,
+        "config_entities": [],  # entità number/select da risincronizzare con le options
     }
 
-    # Avvia manager
+    await coordinator.async_start()
     await manager.async_start()
 
-    # Avvia coordinator
-    await coordinator.async_start()
-
-    # Registra i servizi
-    await _async_register_services(hass, entry)
-
-    # Avvia le piattaforme (sensori)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
-    # Registra update listener per options flow
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 
     _LOGGER.info(
         "Setup completato: %d sensori, %d dispositivi, soglia=%dW",
-        len(config.get("power_sensors", [])),
-        len(config.get("managed_entities", [])),
-        config.get("max_threshold", 0),
+        len(config.get(CONF_POWER_SENSORS, [])),
+        len(config.get(CONF_MANAGED_ENTITIES, [])),
+        config.get(CONF_MAX_THRESHOLD, 0),
     )
-
     return True
 
 
-async def _async_register_lovelace_resource(hass: HomeAssistant, url: str) -> None:
-    """Registra il JS della card come Lovelace dashboard resource.
+async def _async_register_frontend(hass: HomeAssistant) -> None:
+    """Serve la card e la registra (una sola volta per avvio di HA)."""
+    if hass.data.get(f"{DOMAIN}_frontend_registered"):
+        return
+    hass.data[f"{DOMAIN}_frontend_registered"] = True
 
-    Aggiunge (o aggiorna) una resource di tipo `module` puntando all'URL della
-    card. Funziona solo per dashboard Lovelace in modalità storage (default UI).
-    Per dashboard in modalità YAML l'utente deve aggiungere manualmente la
-    resource nel `configuration.yaml`. Idempotente: aggiorna l'URL esistente
-    se già presente (gestisce cambi di versione nel query string).
-    """
+    from homeassistant.components.frontend import add_extra_js_url
+    from homeassistant.components.http import StaticPathConfig
+
+    local_path = os.path.join(os.path.dirname(__file__), "www")
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(STATIC_PATH, local_path, True)]
+    )
+
+    # Parametro versione per forzare il refresh della cache browser
+    version = "1.2.1"  # Dovrebbe corrispondere al manifest
+    card_url = f"{STATIC_PATH}/avoidblackout-card.js?v={version}"
+    add_extra_js_url(hass, card_url)
+
+    # Registrata anche come Lovelace resource: viene caricata in modo bloccante
+    # prima del primo render della dashboard (evita "Custom element doesn't exist").
+    await _async_register_lovelace_resource(hass, card_url)
+
+
+async def _async_register_lovelace_resource(hass: HomeAssistant, url: str) -> None:
+    """Registra il JS della card come Lovelace dashboard resource (modalità storage)."""
     try:
-        # lovelace_data contiene la dashboard storage collection
         lovelace_data = hass.data.get("lovelace")
         if lovelace_data is None:
             _LOGGER.debug("Lovelace non ancora pronto, skip registrazione resource")
             return
 
-        # Accesso compatibile con strutture HA recenti (dataclass) e legacy (dict)
         resources = getattr(lovelace_data, "resources", None)
         if resources is None and isinstance(lovelace_data, dict):
             resources = lovelace_data.get("resources")
-
         if resources is None:
-            _LOGGER.debug("Lovelace resources non disponibili, skip")
             return
 
-        # Carica lista resources se non già fatto
         if hasattr(resources, "async_load") and not getattr(resources, "loaded", True):
             await resources.async_load()
 
-        # URL base senza query string per match (la version cambia tra release)
         base_url = url.split("?")[0]
-        existing = None
-        for item in resources.async_items():
-            item_url = item.get("url", "")
-            if item_url.split("?")[0] == base_url:
-                existing = item
-                break
+        existing = next(
+            (
+                item
+                for item in resources.async_items()
+                if item.get("url", "").split("?")[0] == base_url
+            ),
+            None,
+        )
 
         if existing:
-            # Aggiorna URL solo se diverso (cambio versione → cache bust)
             if existing.get("url") != url:
-                await resources.async_update_item(
-                    existing["id"], {"url": url, "res_type": "js"}
-                )
+                await resources.async_update_item(existing["id"], {"url": url, "res_type": "js"})
                 _LOGGER.info("Lovelace resource aggiornata: %s", url)
-            else:
-                _LOGGER.debug("Lovelace resource già presente e aggiornata: %s", url)
         else:
             await resources.async_create_item({"url": url, "res_type": "js"})
             _LOGGER.info("Lovelace resource creata: %s", url)
 
-    except Exception as err:
-        # Non bloccare il setup se la registrazione resource fallisce
-        # (es. dashboard YAML mode): add_extra_js_url copre comunque il caso base.
-        _LOGGER.warning(
-            "Impossibile registrare Lovelace resource (%s). "
-            "Fallback su add_extra_js_url. Errore: %s",
-            url,
-            err,
-        )
+    except Exception as err:  # noqa: BLE001
+        # Dashboard in modalità YAML: resta il fallback di add_extra_js_url
+        _LOGGER.warning("Impossibile registrare Lovelace resource (%s): %s", url, err)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload dell'integrazione.
-
-    Args:
-        hass: Istanza Home Assistant
-        entry: Config entry da rimuovere
-
-    Returns:
-        True se unload completato con successo
-    """
-    _LOGGER.info("Unload integrazione AvoidBlackout per entry %s", entry.entry_id)
-
-    # Recupera componenti
-    data = hass.data[DOMAIN].get(entry.entry_id)
+    """Unload dell'integrazione."""
+    data = hass.data.get(DOMAIN, {}).get(entry.entry_id)
     if not data:
         return True
 
-    coordinator: PowerCoordinator = data.get("coordinator")
-    manager: PowerManager = data.get("manager")
-
-    # Ferma manager
-    if manager:
-        await manager.async_stop()
-
-    # Ferma coordinator
-    if coordinator:
-        await coordinator.async_stop()
-
-    # Scarica le piattaforme
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-
-    # Rimuovi da hass.data se platforms scaricate correttamente
-    if unload_ok:
-        hass.data[DOMAIN].pop(entry.entry_id)
-    else:
+    if not unload_ok:
         return False
 
-    # Rimuovi servizi se è l'ultima entry rimossa
-    if not hass.data[DOMAIN]:
-        for service in [SERVICE_SIMULATE_OVERLOAD, SERVICE_RESET_HISTORY]:
-            if hass.services.has_service(DOMAIN, service):
-                hass.services.async_remove(DOMAIN, service)
-                _LOGGER.debug("Servizio %s rimosso", service)
-
-    _LOGGER.info("Unload completato")
-
+    await data["manager"].async_stop()
+    await data["coordinator"].async_stop()
+    hass.data[DOMAIN].pop(entry.entry_id)
     return True
 
 
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Config entry rimossa: elimina lo storico salvato su disco."""
+    await Store(hass, STORAGE_VERSION, STORAGE_KEY.format(entry.entry_id)).async_remove()
+
+
 async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Listener smart per aggiornamenti delle opzioni/dati della config entry.
+    """Applica le modifiche a options/data.
 
-    Applica in tempo reale le modifiche che non richiedono restart (soglia, debounce).
-    Esegue un reload completo solo se cambiano elementi strutturali
-    (sensori di potenza, dispositivi gestiti, modalità test).
-
-    Args:
-        hass: Istanza Home Assistant
-        entry: Config entry modificata
+    Reload completo solo per sensori, dispositivi gestiti e modalità test;
+    tutto il resto viene applicato a caldo e propagato alle entità di configurazione.
     """
     data = hass.data.get(DOMAIN, {}).get(entry.entry_id)
-
     if not data:
-        # Nessun dato in memoria → ricarica normalmente
-        _LOGGER.warning("Nessun dato in memoria per entry %s, ricarico", entry.entry_id)
         await hass.config_entries.async_reload(entry.entry_id)
         return
 
     new_config = {**entry.data, **entry.options}
     old_config = data["config"]
-
-    # Trova le chiavi cambiate
-    all_keys = set(new_config.keys()) | set(old_config.keys())
-    changed_keys = {k for k in all_keys if new_config.get(k) != old_config.get(k)}
-
-    if not changed_keys:
-        _LOGGER.debug("Listener opzioni: nessuna modifica rilevata")
+    changed = {
+        key
+        for key in set(new_config) | set(old_config)
+        if new_config.get(key) != old_config.get(key)
+    }
+    if not changed:
         return
 
-    _LOGGER.debug("Listener opzioni: chiavi modificate = %s", changed_keys)
-
-    # Chiavi che richiedono reload completo (cambiano la struttura del sistema)
-    reload_required_keys = {CONF_POWER_SENSORS, CONF_MANAGED_ENTITIES, CONF_TEST_MODE}
-    needs_reload = changed_keys & reload_required_keys
-
-    if needs_reload:
-        _LOGGER.info(
-            "Reload completo richiesto per → %s",
-            needs_reload,
-        )
+    if changed & RELOAD_KEYS:
+        _LOGGER.info("Reload completo richiesto per %s", changed & RELOAD_KEYS)
         await hass.config_entries.async_reload(entry.entry_id)
         return
 
-    # --- Applicazione in-place senza restart ---
-    coordinator = data["coordinator"]
-    manager = data["manager"]
-
-    if CONF_MAX_THRESHOLD in changed_keys:
-        new_threshold = int(new_config[CONF_MAX_THRESHOLD])
-
-        # Controlla se la modifica viene già applicata dal number entity
-        # (flag impostato da AvoidBlackoutThresholdNumber.async_set_native_value)
-        from_entity = data.pop("_updating_threshold", False)
-
-        if not from_entity:
-            # Modifica dall'options flow → applica al coordinator e manager
-            coordinator.update_threshold(new_threshold)
-            manager.update_threshold(new_threshold)
-
-        # Aggiorna il number entity per tenerlo sincronizzato (se non è stato lui a cambiare)
-        threshold_entity = data.get("threshold_entity")
-        if threshold_entity:
-            threshold_entity.async_refresh_from_config(new_threshold)
-
-        data["config"][CONF_MAX_THRESHOLD] = new_threshold
-        _LOGGER.info("Soglia aggiornata in-place: %dW (da_entity=%s)", new_threshold, from_entity)
-
-    if CONF_DEBOUNCE_TIME in changed_keys:
-        new_debounce = int(new_config[CONF_DEBOUNCE_TIME])
-
-        # Controlla se la modifica viene già applicata dal debounce entity
-        from_entity = data.pop("_updating_debounce", False)
-
-        if not from_entity:
-            # Modifica dall'options flow → applica al manager
-            manager.update_debounce(new_debounce)
-
-        # Aggiorna il debounce entity per tenerlo sincronizzato
-        debounce_entity = data.get("debounce_entity")
-        if debounce_entity:
-            debounce_entity.async_refresh_from_config(new_debounce)
-
-        data["config"][CONF_DEBOUNCE_TIME] = new_debounce
-        _LOGGER.info("Debounce aggiornato in-place: %ds (da_entity=%s)", new_debounce, from_entity)
+    _LOGGER.info("Configurazione aggiornata a caldo: %s", sorted(changed))
+    data["config"] = new_config
+    data["coordinator"].update_threshold(int(new_config[CONF_MAX_THRESHOLD]))
+    data["manager"].apply_config(new_config)
+    data["notifier"].apply_config(new_config)
+    for entity in data["config_entities"]:
+        entity.async_refresh_from_config(new_config)
 
 
+def _managers_for_call(hass: HomeAssistant, call: ServiceCall) -> list[PowerManager]:
+    """Manager a cui applicare un servizio: entry indicata o tutte le entry."""
+    entries: dict[str, dict[str, Any]] = hass.data.get(DOMAIN, {})
+    entry_id = call.data.get("entry_id")
+    if entry_id:
+        if entry_id not in entries:
+            _LOGGER.error("Config entry %s non trovata", entry_id)
+            return []
+        return [entries[entry_id]["manager"]]
+    return [data["manager"] for data in entries.values()]
 
-async def _async_register_services(
-    hass: HomeAssistant, entry: ConfigEntry
-) -> None:
-    """Registra i servizi dell'integrazione.
 
-    Args:
-        hass: Istanza Home Assistant
-        entry: Config entry corrente
-    """
+def _async_register_services(hass: HomeAssistant) -> None:
+    """Registra i servizi dell'integrazione."""
 
     async def handle_simulate_overload(call: ServiceCall) -> None:
-        """Gestisce il servizio simulate_overload.
-
-        Args:
-            call: Chiamata al servizio
-        """
-        _LOGGER.info("Servizio simulate_overload chiamato")
-
-        # Recupera manager dalla entry
-        # Se non specificato entry_id, usa la prima disponibile
-        entry_id = call.data.get("entry_id")
-
-        if entry_id:
-            data = hass.data[DOMAIN].get(entry_id)
-        else:
-            # Usa la prima entry disponibile
-            if DOMAIN in hass.data and hass.data[DOMAIN]:
-                entry_id = next(iter(hass.data[DOMAIN]))
-                data = hass.data[DOMAIN][entry_id]
-            else:
-                _LOGGER.error("Nessuna entry disponibile per simulate_overload")
-                return
-
-        if not data:
-            _LOGGER.error("Entry %s non trovata", entry_id)
-            return
-
-        manager: PowerManager = data.get("manager")
-        if not manager:
-            _LOGGER.error("PowerManager non trovato per entry %s", entry_id)
-            return
-
-        # Esegui simulazione
-        await manager.simulate_overload()
+        for manager in _managers_for_call(hass, call):
+            await manager.simulate_overload()
 
     async def handle_reset_history(call: ServiceCall) -> None:
-        """Gestisce il servizio reset_history."""
-        _LOGGER.info("Servizio reset_history chiamato")
-        entry_id = call.data.get("entry_id")
-        
-        if entry_id:
-            data = hass.data[DOMAIN].get(entry_id)
-        else:
-            if DOMAIN in hass.data and hass.data[DOMAIN]:
-                entry_id = next(iter(hass.data[DOMAIN]))
-                data = hass.data[DOMAIN][entry_id]
-            else:
-                return
+        for manager in _managers_for_call(hass, call):
+            manager.reset_shutdown_history()
 
-        if data:
-            manager: PowerManager = data.get("manager")
-            if manager:
-                manager.reset_shutdown_history()
+    async def handle_restore_loads(call: ServiceCall) -> None:
+        entity_ids = call.data.get("entity_id")
+        for manager in _managers_for_call(hass, call):
+            await manager.async_restore_loads(entity_ids)
 
-    # Registra servizi
     hass.services.async_register(
-        DOMAIN,
-        SERVICE_SIMULATE_OVERLOAD,
-        handle_simulate_overload,
+        DOMAIN, SERVICE_SIMULATE_OVERLOAD, handle_simulate_overload, SERVICE_BASE_SCHEMA
     )
     hass.services.async_register(
-        DOMAIN,
-        SERVICE_RESET_HISTORY,
-        handle_reset_history,
+        DOMAIN, SERVICE_RESET_HISTORY, handle_reset_history, SERVICE_BASE_SCHEMA
     )
-    _LOGGER.debug("Servizi AvoidBlackout registrati")
-
-
-async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Chiamato quando la config entry viene rimossa.
-
-    Args:
-        hass: Istanza Home Assistant
-        entry: Config entry rimossa
-    """
-    _LOGGER.info("Config entry %s rimossa", entry.entry_id)
-    # Cleanup già fatto in async_unload_entry
+    hass.services.async_register(
+        DOMAIN, SERVICE_RESTORE_LOADS, handle_restore_loads, RESTORE_LOADS_SCHEMA
+    )

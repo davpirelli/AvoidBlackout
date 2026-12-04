@@ -1,0 +1,18 @@
+# Home Assistant di test per lo sviluppo di AvoidBlackout.
+# Avvio:   docker compose -f dev/docker-compose.yml up -d
+# Riavvio: docker compose -f dev/docker-compose.yml restart
+# UI:      http://localhost:8123
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: avoidblackout-ha-test
+    volumes:
+      - ./ha-config:/config
+      # L'integrazione in sviluppo è montata direttamente: basta riavviare HA per provarla
+      - ../custom_components/avoidblackout:/config/custom_components/avoidblackout
+      - ../custom_components/blueprints/automation/avoidblackout:/config/blueprints/automation/avoidblackout
+    ports:
+      - "8123:8123"
+    environment:
+      - TZ=Europe/Rome
+    restart: unless-stopped

@@ -1,0 +1,7 @@
+# Immagine per eseguire i test pytest dell'integrazione.
+# Build: docker build -f dev/Dockerfile.test -t avoidblackout-tests dev
+# Run:   docker run --rm -v "$PWD":/app avoidblackout-tests
+FROM python:3.14-slim
+RUN pip install --no-cache-dir --root-user-action=ignore pytest-homeassistant-custom-component
+WORKDIR /app
+CMD ["python", "-m", "pytest", "-q", "tests"]
