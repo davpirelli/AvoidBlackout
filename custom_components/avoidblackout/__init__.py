@@ -6,18 +6,29 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from homeassistant.const import CONF_NAME, Platform
 from .const import (
     CONF_DEBOUNCE_TIME,
     CONF_MANAGED_ENTITIES,
+    CONF_MANUAL_RESTORE_ONLY,
     CONF_MAX_THRESHOLD,
+    CONF_MIN_OFF_TIME,
     CONF_POWER_SENSORS,
+    CONF_RESTORE_DELAY,
+    CONF_RESTORE_MARGIN,
+    CONF_RESTORE_MAX_ATTEMPTS,
+    CONF_RESTORE_MODE,
+    CONF_RESTORE_STABLE_TIME,
     CONF_TEST_MODE,
     DOMAIN,
+    SERVICE_RESTORE_LOADS,
     SERVICE_SIMULATE_OVERLOAD,
     SERVICE_RESET_HISTORY,
+    STORAGE_KEY,
+    STORAGE_VERSION,
 )
 from .coordinator import PowerCoordinator
 from .power_manager import PowerManager
@@ -25,6 +36,19 @@ from .power_manager import PowerManager
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.NUMBER]
+
+FRONTEND_REGISTERED_KEY = f"{DOMAIN}_frontend_registered"
+
+# Parametri del ripristino automatico: applicati a caldo, senza reload
+RESTORE_KEYS = {
+    CONF_RESTORE_MODE,
+    CONF_RESTORE_DELAY,
+    CONF_MIN_OFF_TIME,
+    CONF_RESTORE_MARGIN,
+    CONF_RESTORE_STABLE_TIME,
+    CONF_RESTORE_MAX_ATTEMPTS,
+    CONF_MANUAL_RESTORE_ONLY,
+}
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -54,6 +78,63 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _LOGGER.info("Setup integrazione AvoidBlackout per entry %s", entry.entry_id)
 
     # 1. Registra risorsa Lovelace custom per la card (prima di tutto!)
+    await _async_register_frontend(hass)
+
+    # 2. Continua con il setup normale
+    # Recupera configurazione unendo data e options
+    config = {**entry.data, **entry.options}
+
+    # Crea coordinator per monitoring
+    coordinator = PowerCoordinator(hass, config)
+
+    # Crea PowerManager per load shedding e ripristino
+    manager = PowerManager(hass, coordinator, entry.entry_id, config)
+
+    # Salva nel hass.data per accesso globale
+    hass.data.setdefault(DOMAIN, {})
+    hass.data[DOMAIN][entry.entry_id] = {
+        "coordinator": coordinator,
+        "manager": manager,
+        "config": config,
+    }
+
+    # Avvia prima il coordinator: il manager usa i suoi dati per il controllo
+    # iniziale e per decidere quali carichi sganciati tenere dopo un riavvio
+    await coordinator.async_start()
+
+    # Avvia manager (ricarica da disco i carichi sganciati)
+    await manager.async_start()
+
+    # Registra i servizi
+    await _async_register_services(hass, entry)
+
+    # Avvia le piattaforme (sensori)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    # Registra update listener per options flow
+    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
+
+    _LOGGER.info(
+        "Setup completato: %d sensori, %d dispositivi, soglia=%dW",
+        len(config.get("power_sensors", [])),
+        len(config.get("managed_entities", [])),
+        config.get("max_threshold", 0),
+    )
+
+    return True
+
+
+async def _async_register_frontend(hass: HomeAssistant) -> None:
+    """Serve il JS della card e lo registra nel frontend.
+
+    Eseguito una sola volta per avvio di HA: i reload della entry non
+    ripetono la registrazione. Separato dal setup anche per poterlo
+    escludere nei test, dove frontend e lovelace non sono caricati.
+    """
+    if hass.data.get(FRONTEND_REGISTERED_KEY):
+        return
+    hass.data[FRONTEND_REGISTERED_KEY] = True
+
     from homeassistant.components.frontend import add_extra_js_url
     import os
 
@@ -82,48 +163,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # "Custom element doesn't exist". Registrando come resource di Lovelace, lo
     # script viene caricato in modo bloccante prima del bootstrap della dashboard.
     await _async_register_lovelace_resource(hass, card_url)
-
-    # 2. Continua con il setup normale
-    # Recupera configurazione unendo data e options
-    config = {**entry.data, **entry.options}
-
-    # Crea coordinator per monitoring
-    coordinator = PowerCoordinator(hass, config)
-
-    # Crea PowerManager per load shedding
-    manager = PowerManager(hass, coordinator, config)
-
-    # Salva nel hass.data per accesso globale
-    hass.data.setdefault(DOMAIN, {})
-    hass.data[DOMAIN][entry.entry_id] = {
-        "coordinator": coordinator,
-        "manager": manager,
-        "config": config,
-    }
-
-    # Avvia manager
-    await manager.async_start()
-
-    # Avvia coordinator
-    await coordinator.async_start()
-
-    # Registra i servizi
-    await _async_register_services(hass, entry)
-
-    # Avvia le piattaforme (sensori)
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
-    # Registra update listener per options flow
-    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
-
-    _LOGGER.info(
-        "Setup completato: %d sensori, %d dispositivi, soglia=%dW",
-        len(config.get("power_sensors", [])),
-        len(config.get("managed_entities", [])),
-        config.get("max_threshold", 0),
-    )
-
-    return True
 
 
 async def _async_register_lovelace_resource(hass: HomeAssistant, url: str) -> None:
@@ -227,7 +266,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Rimuovi servizi se è l'ultima entry rimossa
     if not hass.data[DOMAIN]:
-        for service in [SERVICE_SIMULATE_OVERLOAD, SERVICE_RESET_HISTORY]:
+        for service in [SERVICE_SIMULATE_OVERLOAD, SERVICE_RESET_HISTORY, SERVICE_RESTORE_LOADS]:
             if hass.services.has_service(DOMAIN, service):
                 hass.services.async_remove(DOMAIN, service)
                 _LOGGER.debug("Servizio %s rimosso", service)
@@ -294,8 +333,9 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
         if not from_entity:
             # Modifica dall'options flow → applica al coordinator e manager
-            coordinator.update_threshold(new_threshold)
+            # Prima il manager: il coordinator notifica subito il sensore di stato
             manager.update_threshold(new_threshold)
+            coordinator.update_threshold(new_threshold)
 
         # Aggiorna il number entity per tenerlo sincronizzato (se non è stato lui a cambiare)
         threshold_entity = data.get("threshold_entity")
@@ -322,6 +362,13 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
         data["config"][CONF_DEBOUNCE_TIME] = new_debounce
         _LOGGER.info("Debounce aggiornato in-place: %ds (da_entity=%s)", new_debounce, from_entity)
+
+    restore_changed = changed_keys & RESTORE_KEYS
+    if restore_changed:
+        manager.apply_config(new_config)
+        for key in restore_changed:
+            data["config"][key] = new_config.get(key)
+        _LOGGER.info("Parametri di ripristino aggiornati in-place: %s", sorted(restore_changed))
 
 
 
@@ -389,6 +436,24 @@ async def _async_register_services(
             if manager:
                 manager.reset_shutdown_history()
 
+    async def handle_restore_loads(call: ServiceCall) -> None:
+        """Riaccende i carichi sganciati (tutti o quelli indicati)."""
+        entry_id = call.data.get("entry_id")
+        if entry_id:
+            data = hass.data[DOMAIN].get(entry_id)
+        elif DOMAIN in hass.data and hass.data[DOMAIN]:
+            data = next(iter(hass.data[DOMAIN].values()))
+        else:
+            return
+
+        if data:
+            manager: PowerManager = data.get("manager")
+            if manager:
+                entity_ids = call.data.get("entity_id")
+                if isinstance(entity_ids, str):
+                    entity_ids = [entity_ids]
+                await manager.async_restore_loads(entity_ids)
+
     # Registra servizi
     hass.services.async_register(
         DOMAIN,
@@ -399,6 +464,11 @@ async def _async_register_services(
         DOMAIN,
         SERVICE_RESET_HISTORY,
         handle_reset_history,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_RESTORE_LOADS,
+        handle_restore_loads,
     )
     _LOGGER.debug("Servizi AvoidBlackout registrati")
 
@@ -411,4 +481,5 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         entry: Config entry rimossa
     """
     _LOGGER.info("Config entry %s rimossa", entry.entry_id)
-    # Cleanup già fatto in async_unload_entry
+    # Elimina lo storico dei carichi sganciati salvato su disco
+    await Store(hass, STORAGE_VERSION, STORAGE_KEY.format(entry.entry_id)).async_remove()

@@ -7,18 +7,31 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.const import CONF_NAME
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 
 from .const import (
     CONF_DEBOUNCE_TIME,
     CONF_MANAGED_ENTITIES,
+    CONF_MANUAL_RESTORE_ONLY,
     CONF_MAX_THRESHOLD,
+    CONF_MIN_OFF_TIME,
     CONF_POWER_SENSORS,
+    CONF_RESTORE_DELAY,
+    CONF_RESTORE_MARGIN,
+    CONF_RESTORE_MAX_ATTEMPTS,
+    CONF_RESTORE_MODE,
+    CONF_RESTORE_STABLE_TIME,
     CONF_TEST_MODE,
     DEBOUNCE_STEP,
     DEFAULT_DEBOUNCE,
+    DEFAULT_MIN_OFF_TIME,
+    DEFAULT_RESTORE_DELAY,
+    DEFAULT_RESTORE_MARGIN,
+    DEFAULT_RESTORE_MAX_ATTEMPTS,
+    DEFAULT_RESTORE_MODE,
+    DEFAULT_RESTORE_MODE_LEGACY,
+    DEFAULT_RESTORE_STABLE_TIME,
     DEFAULT_TEST_MODE,
     DEFAULT_THRESHOLD,
     DOMAIN,
@@ -26,546 +39,351 @@ from .const import (
     ERROR_INVALID_POWER_SENSORS,
     ERROR_NO_DEVICES_SELECTED,
     ERROR_THRESHOLD_INVALID,
+    MANAGED_DOMAINS,
     MAX_DEBOUNCE,
     MAX_THRESHOLD,
     MIN_DEBOUNCE,
     MIN_THRESHOLD,
     POWER_UNIT_OF_MEASUREMENT,
+    RESTORE_MODES,
     THRESHOLD_STEP,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
 
+# ─── Schemi riutilizzati da config flow e options flow ──────────────────────
+
+
+def _number(min_v: int, max_v: int, step: int, unit: str) -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=min_v,
+            max=max_v,
+            step=step,
+            unit_of_measurement=unit,
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+
+
+def _sensors_selector() -> selector.EntitySelector:
+    return selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="sensor", multiple=True)
+    )
+
+
+def _devices_selector() -> selector.EntitySelector:
+    return selector.EntitySelector(
+        selector.EntitySelectorConfig(domain=MANAGED_DOMAINS, multiple=True)
+    )
+
+
+def _restore_schema(
+    hass: HomeAssistant, cfg: dict[str, Any], default_mode: str
+) -> vol.Schema:
+    managed: list[str] = list(cfg.get(CONF_MANAGED_ENTITIES) or [])
+    manual_default = [e for e in cfg.get(CONF_MANUAL_RESTORE_ONLY) or [] if e in managed]
+    manual_options = []
+    for entity_id in managed:
+        state = hass.states.get(entity_id)
+        manual_options.append(
+            selector.SelectOptionDict(
+                value=entity_id, label=state.name if state else entity_id
+            )
+        )
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_RESTORE_MODE, default=cfg.get(CONF_RESTORE_MODE, default_mode)
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=RESTORE_MODES,
+                    translation_key=CONF_RESTORE_MODE,
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
+            vol.Required(
+                CONF_MIN_OFF_TIME, default=cfg.get(CONF_MIN_OFF_TIME, DEFAULT_MIN_OFF_TIME)
+            ): _number(0, 3600, 1, "s"),
+            vol.Required(
+                CONF_RESTORE_DELAY, default=cfg.get(CONF_RESTORE_DELAY, DEFAULT_RESTORE_DELAY)
+            ): _number(1, 240, 1, "min"),
+            vol.Required(
+                CONF_RESTORE_MARGIN,
+                default=cfg.get(CONF_RESTORE_MARGIN, DEFAULT_RESTORE_MARGIN),
+            ): _number(0, 3000, 1, "W"),
+            vol.Required(
+                CONF_RESTORE_STABLE_TIME,
+                default=cfg.get(CONF_RESTORE_STABLE_TIME, DEFAULT_RESTORE_STABLE_TIME),
+            ): _number(10, 1800, 1, "s"),
+            vol.Required(
+                CONF_RESTORE_MAX_ATTEMPTS,
+                default=cfg.get(CONF_RESTORE_MAX_ATTEMPTS, DEFAULT_RESTORE_MAX_ATTEMPTS),
+            ): _number(1, 10, 1, ""),
+            # Checkbox per ogni dispositivo gestito: mai riacceso automaticamente
+            vol.Optional(
+                CONF_MANUAL_RESTORE_ONLY, default=manual_default
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=manual_options,
+                    multiple=True,
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
+        }
+    )
+
+
+def _clean_restore_input(user_input: dict[str, Any]) -> dict[str, Any]:
+    """I NumberSelector restituiscono float: normalizza a int."""
+    return {
+        key: (int(value) if isinstance(value, float) else value)
+        for key, value in user_input.items()
+    }
+
+
+def _validate_power_sensors(hass: HomeAssistant, sensors: list[str]) -> str | None:
+    """Ritorna la chiave d'errore oppure None se i sensori sono validi."""
+    if not sensors:
+        return ERROR_INVALID_POWER_SENSORS
+    for entity_id in sensors:
+        state = hass.states.get(entity_id)
+        if state is None:
+            # Sensore non ancora inizializzato: non blocchiamo
+            continue
+        unit = state.attributes.get("unit_of_measurement")
+        if unit != POWER_UNIT_OF_MEASUREMENT:
+            _LOGGER.warning("Sensore %s ha unità '%s' invece di 'W'", entity_id, unit)
+            return ERROR_INVALID_POWER_SENSORS
+    return None
+
+
+def _validate_threshold_debounce(threshold: float, debounce: float) -> str | None:
+    if not MIN_THRESHOLD <= threshold <= MAX_THRESHOLD:
+        return ERROR_THRESHOLD_INVALID
+    if not MIN_DEBOUNCE <= debounce <= MAX_DEBOUNCE:
+        return ERROR_DEBOUNCE_INVALID
+    return None
+
+
+# ─── Config flow ─────────────────────────────────────────────────────────────
+
+
 class AvoidBlackoutConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Gestisce il config flow per AvoidBlackout."""
+    """Config flow: test mode → sensori → soglia → dispositivi → ripristino → riepilogo."""
 
     VERSION = 1
 
     def __init__(self) -> None:
-        """Inizializza il config flow."""
         self._config_data: dict[str, Any] = {}
-        self._errors: dict[str, str] = {}
 
-    async def async_step_user(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
-        """Gestisce il primo step: benvenuto e opzione test mode.
-
-        Args:
-            user_input: Dati inseriti dall'utente
-
-        Returns:
-            FlowResult con form o avanzamento a step successivo
-        """
-        errors = {}
-
+    async def async_step_user(self, user_input: dict[str, Any] | None = None):
         if user_input is not None:
-            # Salva test_mode
-            self._config_data[CONF_TEST_MODE] = user_input.get(
-                CONF_TEST_MODE, DEFAULT_TEST_MODE
-            )
-            _LOGGER.debug("Step user completato, test_mode=%s", self._config_data[CONF_TEST_MODE])
+            self._config_data[CONF_TEST_MODE] = user_input.get(CONF_TEST_MODE, DEFAULT_TEST_MODE)
             return await self.async_step_sensors()
-
-        # Schema primo step
-        data_schema = vol.Schema(
-            {
-                vol.Optional(
-                    CONF_TEST_MODE,
-                    default=DEFAULT_TEST_MODE,
-                ): selector.BooleanSelector(),
-            }
-        )
 
         return self.async_show_form(
             step_id="user",
-            data_schema=data_schema,
-            errors=errors,
-            description_placeholders={
-                "name": "AvoidBlackout - PowerManager",
-            },
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_TEST_MODE, default=DEFAULT_TEST_MODE): selector.BooleanSelector(),
+                }
+            ),
         )
 
-    async def async_step_sensors(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
-        """Gestisce la selezione dei sensori di potenza.
-
-        Args:
-            user_input: Dati inseriti dall'utente
-
-        Returns:
-            FlowResult con form o avanzamento a step successivo
-        """
-        errors = {}
-
+    async def async_step_sensors(self, user_input: dict[str, Any] | None = None):
+        errors: dict[str, str] = {}
         if user_input is not None:
             sensors = user_input.get(CONF_POWER_SENSORS, [])
-
-            # Validazione sensori
-            valid, error_key = self._validate_power_sensors(self.hass, sensors)
-
-            if valid:
+            error = _validate_power_sensors(self.hass, sensors)
+            if error is None:
                 self._config_data[CONF_POWER_SENSORS] = sensors
-                _LOGGER.debug(
-                    "Step sensors completato, %d sensori selezionati",
-                    len(sensors),
-                )
                 return await self.async_step_threshold()
-            else:
-                errors["base"] = error_key
-
-        # Schema selezione sensori
-        data_schema = vol.Schema(
-            {
-                vol.Required(CONF_POWER_SENSORS): selector.EntitySelector(
-                    selector.EntitySelectorConfig(
-                        domain="sensor",
-                        multiple=True,
-                    )
-                ),
-            }
-        )
+            errors["base"] = error
 
         return self.async_show_form(
             step_id="sensors",
-            data_schema=data_schema,
+            data_schema=vol.Schema({vol.Required(CONF_POWER_SENSORS): _sensors_selector()}),
             errors=errors,
         )
 
-    async def async_step_threshold(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
-        """Gestisce l'impostazione di soglia e debounce.
-
-        Args:
-            user_input: Dati inseriti dall'utente
-
-        Returns:
-            FlowResult con form o avanzamento a step successivo
-        """
-        errors = {}
-
+    async def async_step_threshold(self, user_input: dict[str, Any] | None = None):
+        errors: dict[str, str] = {}
         if user_input is not None:
             threshold = user_input.get(CONF_MAX_THRESHOLD, DEFAULT_THRESHOLD)
             debounce = user_input.get(CONF_DEBOUNCE_TIME, DEFAULT_DEBOUNCE)
-
-            # Validazione
-            threshold_valid, threshold_error = self._validate_threshold(threshold)
-            debounce_valid, debounce_error = self._validate_debounce(debounce)
-
-            if threshold_valid and debounce_valid:
-                self._config_data[CONF_MAX_THRESHOLD] = threshold
-                self._config_data[CONF_DEBOUNCE_TIME] = debounce
-                _LOGGER.debug(
-                    "Step threshold completato, soglia=%dW, debounce=%ds",
-                    threshold,
-                    debounce,
-                )
+            error = _validate_threshold_debounce(threshold, debounce)
+            if error is None:
+                self._config_data[CONF_MAX_THRESHOLD] = int(threshold)
+                self._config_data[CONF_DEBOUNCE_TIME] = int(debounce)
                 return await self.async_step_devices()
-            else:
-                if not threshold_valid:
-                    errors["base"] = threshold_error
-                elif not debounce_valid:
-                    errors["base"] = debounce_error
-
-        # Schema soglie
-        data_schema = vol.Schema(
-            {
-                vol.Required(
-                    CONF_MAX_THRESHOLD,
-                    default=DEFAULT_THRESHOLD,
-                ): selector.NumberSelector(
-                    selector.NumberSelectorConfig(
-                        min=MIN_THRESHOLD,
-                        max=MAX_THRESHOLD,
-                        step=THRESHOLD_STEP,
-                        unit_of_measurement="W",
-                        mode=selector.NumberSelectorMode.BOX,
-                    )
-                ),
-                vol.Required(
-                    CONF_DEBOUNCE_TIME,
-                    default=DEFAULT_DEBOUNCE,
-                ): selector.NumberSelector(
-                    selector.NumberSelectorConfig(
-                        min=MIN_DEBOUNCE,
-                        max=MAX_DEBOUNCE,
-                        step=DEBOUNCE_STEP,
-                        unit_of_measurement="s",
-                        mode=selector.NumberSelectorMode.BOX,
-                    )
-                ),
-            }
-        )
+            errors["base"] = error
 
         return self.async_show_form(
             step_id="threshold",
-            data_schema=data_schema,
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_MAX_THRESHOLD, default=DEFAULT_THRESHOLD): _number(
+                        MIN_THRESHOLD, MAX_THRESHOLD, THRESHOLD_STEP, "W"
+                    ),
+                    vol.Required(CONF_DEBOUNCE_TIME, default=DEFAULT_DEBOUNCE): _number(
+                        MIN_DEBOUNCE, MAX_DEBOUNCE, DEBOUNCE_STEP, "s"
+                    ),
+                }
+            ),
             errors=errors,
         )
 
-    async def async_step_devices(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
-        """Gestisce la selezione dei dispositivi da gestire.
-
-        Args:
-            user_input: Dati inseriti dall'utente
-
-        Returns:
-            FlowResult con form o avanzamento a step successivo
-        """
-        errors = {}
-
+    async def async_step_devices(self, user_input: dict[str, Any] | None = None):
+        errors: dict[str, str] = {}
         if user_input is not None:
             devices = user_input.get(CONF_MANAGED_ENTITIES, [])
-
-            # Validazione
-            if not devices or len(devices) == 0:
-                errors["base"] = ERROR_NO_DEVICES_SELECTED
-            else:
+            if devices:
                 self._config_data[CONF_MANAGED_ENTITIES] = devices
-                _LOGGER.debug(
-                    "Step devices completato, %d dispositivi selezionati",
-                    len(devices),
-                )
-                return await self.async_step_confirm()
-
-        # Schema dispositivi
-        data_schema = vol.Schema(
-            {
-                vol.Required(CONF_MANAGED_ENTITIES): selector.EntitySelector(
-                    selector.EntitySelectorConfig(
-                        domain=["switch", "light"],
-                        multiple=True,
-                    )
-                ),
-            }
-        )
+                return await self.async_step_restore()
+            errors["base"] = ERROR_NO_DEVICES_SELECTED
 
         return self.async_show_form(
             step_id="devices",
-            data_schema=data_schema,
+            data_schema=vol.Schema({vol.Required(CONF_MANAGED_ENTITIES): _devices_selector()}),
             errors=errors,
         )
 
-    async def async_step_confirm(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
-        """Step finale: conferma e creazione entry.
+    async def async_step_restore(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            self._config_data.update(_clean_restore_input(user_input))
+            return await self.async_step_confirm()
 
-        Args:
-            user_input: Conferma dall'utente
+        return self.async_show_form(
+            step_id="restore",
+            data_schema=_restore_schema(self.hass, self._config_data, DEFAULT_RESTORE_MODE),
+        )
 
-        Returns:
-            FlowResult con creazione entry
-        """
-        if user_input is not None or user_input is None:
-            # Crea entry con tutti i dati raccolti
-            title = "AvoidBlackout PowerManager"
-
-            _LOGGER.info(
-                "Creazione config entry: sensori=%d, dispositivi=%d, soglia=%dW",
-                len(self._config_data.get(CONF_POWER_SENSORS, [])),
-                len(self._config_data.get(CONF_MANAGED_ENTITIES, [])),
-                self._config_data.get(CONF_MAX_THRESHOLD, 0),
+    async def async_step_confirm(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            return self.async_create_entry(
+                title="AvoidBlackout PowerManager", data=self._config_data
             )
 
-            return self.async_create_entry(title=title, data=self._config_data)
-
-        # Mostra riepilogo configurazione
+        cfg = self._config_data
         return self.async_show_form(
             step_id="confirm",
+            data_schema=vol.Schema({}),
             description_placeholders={
-                "sensors_count": str(len(self._config_data.get(CONF_POWER_SENSORS, []))),
-                "threshold": str(self._config_data.get(CONF_MAX_THRESHOLD, 0)),
-                "debounce": str(self._config_data.get(CONF_DEBOUNCE_TIME, 0)),
-                "devices_count": str(len(self._config_data.get(CONF_MANAGED_ENTITIES, []))),
-                "test_mode": "Sì" if self._config_data.get(CONF_TEST_MODE, False) else "No",
+                "sensors_count": str(len(cfg.get(CONF_POWER_SENSORS, []))),
+                "threshold": str(cfg.get(CONF_MAX_THRESHOLD, 0)),
+                "debounce": str(cfg.get(CONF_DEBOUNCE_TIME, 0)),
+                "devices_count": str(len(cfg.get(CONF_MANAGED_ENTITIES, []))),
+                "restore_mode": str(cfg.get(CONF_RESTORE_MODE, DEFAULT_RESTORE_MODE)),
+                "test_mode": "✔" if cfg.get(CONF_TEST_MODE) else "✘",
             },
         )
 
     @staticmethod
-    def _validate_power_sensors(hass, sensors: list[str]) -> tuple[bool, str | None]:
-        """Valida che i sensori selezionati siano sensori di potenza validi.
-
-        Args:
-            hass: Istanza Home Assistant
-            sensors: Lista entity_id dei sensori
-
-        Returns:
-            Tuple (is_valid, error_key)
-        """
-        if not sensors or len(sensors) == 0:
-            return False, ERROR_INVALID_POWER_SENSORS
-
-        for entity_id in sensors:
-            state = hass.states.get(entity_id)
-
-            if state is None:
-                _LOGGER.warning("Sensore %s non trovato (ma proseguo comunque)", entity_id)
-                # Non blocchiamo la validazione per sensori mancanti (es. non ancora inizializzati)
-                # return False, ERROR_INVALID_POWER_SENSORS
-                continue
-
-            # Verifica unit_of_measurement
-            unit = state.attributes.get("unit_of_measurement")
-            if unit != POWER_UNIT_OF_MEASUREMENT:
-                _LOGGER.warning(
-                    "Sensore %s non ha unit_of_measurement='W' (ha '%s')",
-                    entity_id,
-                    unit,
-                )
-                return False, ERROR_INVALID_POWER_SENSORS
-
-        return True, None
-
-    @staticmethod
-    def _validate_threshold(threshold: int) -> tuple[bool, str | None]:
-        """Valida la soglia massima.
-
-        Args:
-            threshold: Soglia in Watt
-
-        Returns:
-            Tuple (is_valid, error_key)
-        """
-        if threshold < MIN_THRESHOLD or threshold > MAX_THRESHOLD:
-            return False, ERROR_THRESHOLD_INVALID
-
-        return True, None
-
-    @staticmethod
-    def _validate_debounce(debounce: int) -> tuple[bool, str | None]:
-        """Valida il tempo di debounce.
-
-        Args:
-            debounce: Tempo in secondi
-
-        Returns:
-            Tuple (is_valid, error_key)
-        """
-        if debounce < MIN_DEBOUNCE or debounce > MAX_DEBOUNCE:
-            return False, ERROR_DEBOUNCE_INVALID
-
-        return True, None
-
-    @staticmethod
     @callback
-    def async_get_options_flow(
-        config_entry: config_entries.ConfigEntry,
-    ) -> AvoidBlackoutOptionsFlow:
-        """Ottiene l'options flow per modificare configurazione.
+    def async_get_options_flow(config_entry: config_entries.ConfigEntry):
+        return AvoidBlackoutOptionsFlow()
 
-        Args:
-            config_entry: Config entry esistente
 
-        Returns:
-            Instance di AvoidBlackoutOptionsFlow
-        """
-        return AvoidBlackoutOptionsFlow(config_entry)
+# ─── Options flow ────────────────────────────────────────────────────────────
 
 
 class AvoidBlackoutOptionsFlow(config_entries.OptionsFlow):
-    """Gestisce l'options flow per modificare configurazione esistente."""
+    """Options flow a menu: generale, ripristino, riordino priorità."""
 
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        """Inizializza l'options flow."""
-        self._config_entry = config_entry
-        self._user_input_cache: dict[str, Any] | None = None
+    @property
+    def _current(self) -> dict[str, Any]:
+        return {**self.config_entry.data, **self.config_entry.options}
 
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
-        """Gestisce la modifica della configurazione.
+    def _save(self, changes: dict[str, Any]):
+        return self.async_create_entry(data={**self.config_entry.options, **changes})
 
-        Args:
-            user_input: Nuovi dati inseriti
+    async def async_step_init(self, user_input: dict[str, Any] | None = None):
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=["general", "restore", "reorder"],
+        )
 
-        Returns:
-            FlowResult con form o salvataggio options
-        """
-        errors = {}
+    async def async_step_general(self, user_input: dict[str, Any] | None = None):
+        errors: dict[str, str] = {}
+        cfg = self._current
 
         if user_input is not None:
-            # Recupera valori
-            sensors = user_input.get(CONF_POWER_SENSORS, [])
-            threshold = user_input.get(CONF_MAX_THRESHOLD)
-            debounce = user_input.get(CONF_DEBOUNCE_TIME)
-            devices = user_input.get(CONF_MANAGED_ENTITIES, [])
-
-            # Validazione
-            sensors_valid, _ = AvoidBlackoutConfigFlow._validate_power_sensors(self.hass, sensors)
-            threshold_valid, _ = AvoidBlackoutConfigFlow._validate_threshold(threshold)
-            debounce_valid, _ = AvoidBlackoutConfigFlow._validate_debounce(debounce)
-            
-            # Devices validation
-            devices_valid = len(devices) > 0
-            
-            # Gestione Reorder (prioritaria)
-            if user_input.get("reorder_devices"):
-                self._user_input_cache = user_input
-                return await self.async_step_reorder()
-            
-            # Se tutto valido, salva
-            if sensors_valid and threshold_valid and debounce_valid and devices_valid:
-                _LOGGER.info(
-                    "Configurazione aggiornata: soglia=%dW, debounce=%ds",
-                    threshold,
-                    debounce,
+            error = _validate_power_sensors(self.hass, user_input.get(CONF_POWER_SENSORS, []))
+            if error is None:
+                error = _validate_threshold_debounce(
+                    user_input[CONF_MAX_THRESHOLD], user_input[CONF_DEBOUNCE_TIME]
                 )
-                return self.async_create_entry(title="", data=user_input)
+            if error is None and not user_input.get(CONF_MANAGED_ENTITIES):
+                error = ERROR_NO_DEVICES_SELECTED
+            if error is None:
+                user_input[CONF_MAX_THRESHOLD] = int(user_input[CONF_MAX_THRESHOLD])
+                user_input[CONF_DEBOUNCE_TIME] = int(user_input[CONF_DEBOUNCE_TIME])
+                return self._save(user_input)
+            errors["base"] = error
+            cfg = {**cfg, **user_input}
 
-            # Gestione Errori
-            if not sensors_valid:
-                errors["base"] = ERROR_INVALID_POWER_SENSORS
-            elif not threshold_valid:
-                errors["base"] = "threshold_invalid"
-            elif not debounce_valid:
-                errors["base"] = "debounce_invalid"
-            elif not devices_valid:
-                errors["base"] = ERROR_NO_DEVICES_SELECTED
-            else:
-                errors["base"] = "invalid_input"
-
-        # Schema per modificare TUTTI i parametri
-        current_config = {**self.config_entry.data, **self.config_entry.options}
-        if self._user_input_cache:
-             current_config.update(self._user_input_cache)
-
-        data_schema = vol.Schema(
+        schema = vol.Schema(
             {
+                vol.Required(CONF_POWER_SENSORS, default=cfg.get(CONF_POWER_SENSORS, [])): _sensors_selector(),
                 vol.Required(
-                    CONF_POWER_SENSORS,
-                    default=current_config.get(CONF_POWER_SENSORS, []),
-                ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(
-                        domain="sensor",
-                        multiple=True,
-                    )
-                ),
+                    CONF_MAX_THRESHOLD, default=cfg.get(CONF_MAX_THRESHOLD, DEFAULT_THRESHOLD)
+                ): _number(MIN_THRESHOLD, MAX_THRESHOLD, THRESHOLD_STEP, "W"),
                 vol.Required(
-                    CONF_MAX_THRESHOLD,
-                    default=current_config.get(CONF_MAX_THRESHOLD, DEFAULT_THRESHOLD),
-                ): selector.NumberSelector(
-                    selector.NumberSelectorConfig(
-                        min=MIN_THRESHOLD,
-                        max=MAX_THRESHOLD,
-                        step=THRESHOLD_STEP,
-                        unit_of_measurement="W",
-                        mode=selector.NumberSelectorMode.BOX,
-                    )
-                ),
+                    CONF_DEBOUNCE_TIME, default=cfg.get(CONF_DEBOUNCE_TIME, DEFAULT_DEBOUNCE)
+                ): _number(MIN_DEBOUNCE, MAX_DEBOUNCE, DEBOUNCE_STEP, "s"),
                 vol.Required(
-                    CONF_DEBOUNCE_TIME,
-                    default=current_config.get(CONF_DEBOUNCE_TIME, DEFAULT_DEBOUNCE),
-                ): selector.NumberSelector(
-                    selector.NumberSelectorConfig(
-                        min=MIN_DEBOUNCE,
-                        max=MAX_DEBOUNCE,
-                        step=DEBOUNCE_STEP,
-                        unit_of_measurement="s",
-                        mode=selector.NumberSelectorMode.BOX,
-                    )
-                ),
-                vol.Required(
-                    CONF_MANAGED_ENTITIES,
-                    default=current_config.get(CONF_MANAGED_ENTITIES, []),
-                ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(
-                        domain=["switch", "light"],
-                        multiple=True,
-                    )
-                ),
+                    CONF_MANAGED_ENTITIES, default=cfg.get(CONF_MANAGED_ENTITIES, [])
+                ): _devices_selector(),
                 vol.Optional(
-                    CONF_TEST_MODE,
-                    default=current_config.get(CONF_TEST_MODE, DEFAULT_TEST_MODE),
-                ): selector.BooleanSelector(),
-                vol.Optional(
-                    "reorder_devices",
-                    default=False,
+                    CONF_TEST_MODE, default=cfg.get(CONF_TEST_MODE, DEFAULT_TEST_MODE)
                 ): selector.BooleanSelector(),
             }
         )
+        return self.async_show_form(step_id="general", data_schema=schema, errors=errors)
 
+    async def async_step_restore(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            return self._save(_clean_restore_input(user_input))
         return self.async_show_form(
-            step_id="init",
-            data_schema=data_schema,
-            errors=errors,
+            step_id="restore",
+            data_schema=_restore_schema(self.hass, self._current, DEFAULT_RESTORE_MODE_LEGACY),
         )
 
-    async def async_step_reorder(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
-        """Gestisce il riordino dei dispositivi tramite slot."""
-        errors = {}
-        
-        # Recupera la lista corrente (da cache o config)
-        if self._user_input_cache:
-            current_devices = self._user_input_cache.get(CONF_MANAGED_ENTITIES, [])
-        else:
-            current_devices = self.config_entry.options.get(
-                CONF_MANAGED_ENTITIES, 
-                self.config_entry.data.get(CONF_MANAGED_ENTITIES, [])
-            )
-            
-        if user_input is not None:
-            # Ricostruisci la lista ordinata
-            new_order = []
-            selected_set = set()
-            
-            # Itera sugli slot pos_0, pos_1, ecc.
-            for i in range(len(current_devices)):
-                key = f"pos_{i}"
-                if key in user_input:
-                    entity = user_input[key]
-                    if entity in selected_set:
-                        errors["base"] = "duplicate_device"
-                        break
-                    new_order.append(entity)
-                    selected_set.add(entity)
-            
-            if not errors:
-                # Verifica che tutti i dispositivi siano stati assegnati
-                if len(new_order) != len(current_devices):
-                     errors["base"] = "missing_devices"
-                else:
-                    # Aggiorna la cache e salva
-                    final_data = self._user_input_cache.copy()
-                    final_data[CONF_MANAGED_ENTITIES] = new_order
-                    # Rimuovi flag temporaneo se presente
-                    if "reorder_devices" in final_data:
-                        del final_data["reorder_devices"]
-                        
-                    return self.async_create_entry(title="", data=final_data)
+    async def async_step_reorder(self, user_input: dict[str, Any] | None = None):
+        """Riordino della priorità tramite slot pos_0, pos_1, ..."""
+        errors: dict[str, str] = {}
+        current_devices: list[str] = list(self._current.get(CONF_MANAGED_ENTITIES, []))
 
-        # Prepara le opzioni per i selettori. 
-        # Usiamo SelectSelector che accetta label/value.
+        if user_input is not None:
+            new_order = [user_input[f"pos_{i}"] for i in range(len(current_devices))]
+            if len(set(new_order)) != len(new_order):
+                errors["base"] = "duplicate_device"
+            elif set(new_order) != set(current_devices):
+                errors["base"] = "missing_devices"
+            else:
+                return self._save({CONF_MANAGED_ENTITIES: new_order})
+
         options = []
         for entity_id in current_devices:
-            # Cerca il friendly name se disponibile
             state = self.hass.states.get(entity_id)
             name = state.name if state else entity_id
-            options.append(selector.SelectOptionDict(label=name + f" ({entity_id})", value=entity_id))
-            
-        # Crea schema con N slot
-        schema_dict = {}
-        for i, entity_id in enumerate(current_devices):
-            schema_dict[vol.Required(f"pos_{i}", default=entity_id)] = selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=options,
-                    mode=selector.SelectSelectorMode.DROPDOWN,
-                    multiple=False
-                )
-            )
+            options.append(selector.SelectOptionDict(label=f"{name} ({entity_id})", value=entity_id))
 
+        schema = vol.Schema(
+            {
+                vol.Required(f"pos_{i}", default=entity_id): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=options, mode=selector.SelectSelectorMode.DROPDOWN
+                    )
+                )
+                for i, entity_id in enumerate(current_devices)
+            }
+        )
         return self.async_show_form(
             step_id="reorder",
-            data_schema=vol.Schema(schema_dict),
+            data_schema=schema,
             errors=errors,
-            description_placeholders={
-                "count": str(len(current_devices))
-            }
+            description_placeholders={"count": str(len(current_devices))},
         )

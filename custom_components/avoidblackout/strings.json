@@ -29,6 +29,32 @@
                 "data": {
                     "managed_entities": "Dispositivi in ordine di priorità"
                 }
+            },
+            "confirm": {
+                "title": "Summary",
+                "description": "Sensors: {sensors_count}\nThreshold: {threshold} W\nDebounce: {debounce} s\nDevices: {devices_count}\nRestore: {restore_mode}\nTest mode: {test_mode}"
+            },
+            "restore": {
+                "title": "Automatic restore",
+                "description": "How shed loads are turned back on. Loads are restored in reverse order (the last one turned off comes back first).",
+                "data": {
+                    "restore_mode": "Restore mode",
+                    "min_off_time": "Minimum off time",
+                    "restore_delay": "Restore delay (timed mode)",
+                    "restore_margin": "Safety margin (smart mode)",
+                    "restore_stable_time": "Stable headroom time (smart mode)",
+                    "restore_max_attempts": "Maximum attempts",
+                    "manual_restore_only": "Manual restore only"
+                },
+                "data_description": {
+                    "restore_mode": "Off: manual only. Timed: after a fixed time, if consumption is below the threshold. Smart: when there is enough headroom for the load.",
+                    "min_off_time": "A load is never turned back on before this time (protects compressors and heat pumps).",
+                    "restore_delay": "Minutes after shedding before trying to restore the load.",
+                    "restore_margin": "Extra headroom required: consumption + load power + margin must stay below the threshold.",
+                    "restore_stable_time": "The headroom must last for this long before the load is restored.",
+                    "restore_max_attempts": "If a restored load causes a new overload this many times in a row, automatic restore is suspended for it.",
+                    "manual_restore_only": "These loads are never turned back on automatically (e.g. heaters, hobs): turn them on yourself from the device or with the avoidblackout.restore_loads service."
+                }
             }
         },
         "error": {
@@ -38,20 +64,76 @@
             "debounce_invalid": "Tempo di debounce non valido.",
             "cannot_connect": "Impossibile connettersi.",
             "unknown": "Errore sconosciuto.",
-            "invalid_input": "Dati non validi."
+            "invalid_input": "Dati non validi.",
+            "duplicate_device": "A device is selected more than once.",
+            "missing_devices": "All devices must be assigned."
         }
     },
     "options": {
         "step": {
             "init": {
-                "title": "Configura AvoidBlackout",
-                "data": {
-                    "power_sensors": "Sensori di Potenza",
-                    "max_threshold": "Soglia Massima (W)",
-                    "debounce_time": "Tempo di Debounce (s)",
-                    "managed_entities": "Dispositivi gestiti",
-                    "test_mode": "Modalità Test"
+                "title": "Configure AvoidBlackout",
+                "menu_options": {
+                    "general": "General (sensors, threshold, devices)",
+                    "restore": "Automatic restore",
+                    "reorder": "Reorder device priority"
                 }
+            },
+            "general": {
+                "title": "General",
+                "data": {
+                    "power_sensors": "Power sensors",
+                    "max_threshold": "Maximum threshold (W)",
+                    "debounce_time": "Debounce time (s)",
+                    "managed_entities": "Managed devices",
+                    "test_mode": "Test mode"
+                }
+            },
+            "restore": {
+                "title": "Automatic restore",
+                "description": "How shed loads are turned back on. Loads are restored in reverse order (the last one turned off comes back first).",
+                "data": {
+                    "restore_mode": "Restore mode",
+                    "min_off_time": "Minimum off time",
+                    "restore_delay": "Restore delay (timed mode)",
+                    "restore_margin": "Safety margin (smart mode)",
+                    "restore_stable_time": "Stable headroom time (smart mode)",
+                    "restore_max_attempts": "Maximum attempts",
+                    "manual_restore_only": "Manual restore only"
+                },
+                "data_description": {
+                    "restore_mode": "Off: manual only. Timed: after a fixed time, if consumption is below the threshold. Smart: when there is enough headroom for the load.",
+                    "min_off_time": "A load is never turned back on before this time (protects compressors and heat pumps).",
+                    "restore_delay": "Minutes after shedding before trying to restore the load.",
+                    "restore_margin": "Extra headroom required: consumption + load power + margin must stay below the threshold.",
+                    "restore_stable_time": "The headroom must last for this long before the load is restored.",
+                    "restore_max_attempts": "If a restored load causes a new overload this many times in a row, automatic restore is suspended for it.",
+                    "manual_restore_only": "These loads are never turned back on automatically (e.g. heaters, hobs): turn them on yourself from the device or with the avoidblackout.restore_loads service."
+                }
+            },
+            "reorder": {
+                "title": "Reorder priority",
+                "description": "Assign a position to each device. The device in position 0 is turned off first.\nYou have {count} devices to assign."
+            }
+        },
+        "error": {
+            "invalid_power_sensors": "One or more selected sensors are not valid power sensors (W).",
+            "no_devices_selected": "Select at least one device to manage.",
+            "threshold_invalid": "Invalid threshold.",
+            "debounce_invalid": "Invalid debounce time.",
+            "cannot_connect": "Cannot connect.",
+            "unknown": "Unknown error.",
+            "invalid_input": "Invalid input.",
+            "duplicate_device": "A device is selected more than once.",
+            "missing_devices": "All devices must be assigned."
+        }
+    },
+    "selector": {
+        "restore_mode": {
+            "options": {
+                "off": "Off (manual)",
+                "timed": "Timed",
+                "smart": "Smart (headroom)"
             }
         }
     },

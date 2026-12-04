@@ -76,8 +76,15 @@ class AvoidBlackoutStatusSensor(CoordinatorEntity, SensorEntity):
             "threshold": status.get("threshold"),
             "is_over_threshold": data.get("is_over_threshold", False),
             "shutdown_entities": status.get("shutdown_entities", []),
+            # Dettaglio dei carichi sganciati (potenza, orario, tentativi, solo manuale)
+            "shed_loads": status.get("shed_loads", []),
+            # Prossimo ripristino automatico (modalità, carico, orario previsto o margine richiesto)
+            "restore": status.get("restore", {}),
             "managed_entities_count": status.get("managed_entities_count", 0),
             "test_mode": status.get("test_mode", False),
+            # Sensori non disponibili per cui si usa l'ultimo valore noto
+            "stale_sensors": data.get("stale_sensors", []),
+            "entry_id": self._entry.entry_id,
         }
 
     @callback

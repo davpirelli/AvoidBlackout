@@ -29,6 +29,32 @@
                 "data": {
                     "managed_entities": "Dispositivi in ordine di priorità"
                 }
+            },
+            "confirm": {
+                "title": "Riepilogo",
+                "description": "Sensori: {sensors_count}\nSoglia: {threshold} W\nDebounce: {debounce} s\nDispositivi: {devices_count}\nRipristino: {restore_mode}\nModalità test: {test_mode}"
+            },
+            "restore": {
+                "title": "Ripristino automatico",
+                "description": "Come vengono riaccesi i carichi sganciati. I carichi vengono ripristinati in ordine inverso (l'ultimo spento è il primo a tornare).",
+                "data": {
+                    "restore_mode": "Modalità di ripristino",
+                    "min_off_time": "Tempo minimo di spegnimento",
+                    "restore_delay": "Attesa ripristino (modalità a tempo)",
+                    "restore_margin": "Margine di sicurezza (modalità intelligente)",
+                    "restore_stable_time": "Durata del margine (modalità intelligente)",
+                    "restore_max_attempts": "Tentativi massimi",
+                    "manual_restore_only": "Solo ripristino manuale"
+                },
+                "data_description": {
+                    "restore_mode": "Disattivato: solo manuale. A tempo: dopo un tempo fisso, se il consumo è sotto soglia. Intelligente: quando c'è margine sufficiente per il carico.",
+                    "min_off_time": "Un carico non viene mai riacceso prima di questo tempo (protegge compressori e pompe di calore).",
+                    "restore_delay": "Minuti dopo lo sgancio prima di provare a riaccendere il carico.",
+                    "restore_margin": "Margine extra richiesto: consumo + potenza del carico + margine deve restare sotto la soglia.",
+                    "restore_stable_time": "Il margine deve durare almeno questo tempo prima di riaccendere il carico.",
+                    "restore_max_attempts": "Se un carico riacceso provoca di nuovo il sovraccarico per questo numero di volte di fila, il suo ripristino automatico viene sospeso.",
+                    "manual_restore_only": "Questi carichi non vengono mai riaccesi automaticamente (es. stufette, fornelli): li riaccendi tu dal dispositivo o con il servizio avoidblackout.restore_loads."
+                }
             }
         },
         "error": {
@@ -39,30 +65,76 @@
             "cannot_connect": "Impossibile connettersi.",
             "unknown": "Errore sconosciuto.",
             "duplicate_device": "Dispositivo selezionato più volte. Seleziona ogni dispositivo una sola volta.",
-            "missing_devices": "Mancano dei dispositivi."
+            "missing_devices": "Mancano dei dispositivi.",
+            "invalid_input": "Dati non validi."
         }
     },
     "options": {
         "step": {
             "init": {
                 "title": "Configura AvoidBlackout",
+                "menu_options": {
+                    "general": "Generale (sensori, soglia, dispositivi)",
+                    "restore": "Ripristino automatico",
+                    "reorder": "Riordina la priorità dei dispositivi"
+                }
+            },
+            "general": {
+                "title": "Generale",
                 "data": {
-                    "power_sensors": "Sensori di Potenza",
-                    "max_threshold": "Soglia Massima (W)",
-                    "debounce_time": "Tempo di Debounce (s)",
+                    "power_sensors": "Sensori di potenza",
+                    "max_threshold": "Soglia massima (W)",
+                    "debounce_time": "Tempo di debounce (s)",
                     "managed_entities": "Dispositivi gestiti",
-                    "test_mode": "Modalità Test",
-                    "reorder_devices": "Riordina la priorità dei dispositivi"
+                    "test_mode": "Modalità Test"
+                }
+            },
+            "restore": {
+                "title": "Ripristino automatico",
+                "description": "Come vengono riaccesi i carichi sganciati. I carichi vengono ripristinati in ordine inverso (l'ultimo spento è il primo a tornare).",
+                "data": {
+                    "restore_mode": "Modalità di ripristino",
+                    "min_off_time": "Tempo minimo di spegnimento",
+                    "restore_delay": "Attesa ripristino (modalità a tempo)",
+                    "restore_margin": "Margine di sicurezza (modalità intelligente)",
+                    "restore_stable_time": "Durata del margine (modalità intelligente)",
+                    "restore_max_attempts": "Tentativi massimi",
+                    "manual_restore_only": "Solo ripristino manuale"
+                },
+                "data_description": {
+                    "restore_mode": "Disattivato: solo manuale. A tempo: dopo un tempo fisso, se il consumo è sotto soglia. Intelligente: quando c'è margine sufficiente per il carico.",
+                    "min_off_time": "Un carico non viene mai riacceso prima di questo tempo (protegge compressori e pompe di calore).",
+                    "restore_delay": "Minuti dopo lo sgancio prima di provare a riaccendere il carico.",
+                    "restore_margin": "Margine extra richiesto: consumo + potenza del carico + margine deve restare sotto la soglia.",
+                    "restore_stable_time": "Il margine deve durare almeno questo tempo prima di riaccendere il carico.",
+                    "restore_max_attempts": "Se un carico riacceso provoca di nuovo il sovraccarico per questo numero di volte di fila, il suo ripristino automatico viene sospeso.",
+                    "manual_restore_only": "Questi carichi non vengono mai riaccesi automaticamente (es. stufette, fornelli): li riaccendi tu dal dispositivo o con il servizio avoidblackout.restore_loads."
                 }
             },
             "reorder": {
-                "title": "Riordina Priorità",
-                "description": "Assegna la posizione di priorità a ciascun dispositivo. Il dispositivo in posizione 0 sarà il primo ad essere spento.\nHai {count} dispositivi da assegnare."
+                "title": "Riordina priorità",
+                "description": "Assegna la posizione di priorità a ciascun dispositivo. Il dispositivo in posizione 0 sarà il primo a essere spento.\nHai {count} dispositivi da assegnare."
             }
         },
         "error": {
+            "invalid_power_sensors": "Uno o più sensori selezionati non sono sensori di potenza validi (W).",
+            "no_devices_selected": "Devi selezionare almeno un dispositivo da gestire.",
+            "threshold_invalid": "Soglia non valida.",
+            "debounce_invalid": "Tempo di debounce non valido.",
+            "cannot_connect": "Impossibile connettersi.",
+            "unknown": "Errore sconosciuto.",
+            "invalid_input": "Dati non validi.",
             "duplicate_device": "Dispositivo selezionato più volte. Seleziona ogni dispositivo una sola volta.",
             "missing_devices": "Tutti i dispositivi devono essere assegnati."
+        }
+    },
+    "selector": {
+        "restore_mode": {
+            "options": {
+                "off": "Disattivato (manuale)",
+                "timed": "A tempo",
+                "smart": "Intelligente (margine)"
+            }
         }
     },
     "entity": {
