@@ -46,10 +46,14 @@ async def test_full_config_flow(hass: HomeAssistant, plant):
             "restore_max_attempts": 3.0,
         },
     )
+    assert result["step_id"] == "notifications"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"notify_entities": [], "notify_services": [], "notify_persistent": True, "notify_on_restore": True},
+    )
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "confirm"
     assert result["description_placeholders"]["devices_count"] == "3"
-    assert result["description_placeholders"]["restore_mode"] == "smart"
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] == FlowResultType.CREATE_ENTRY
@@ -73,7 +77,7 @@ async def test_options_flow_menu_restore(hass: HomeAssistant, setup_integration)
     entry = await setup_integration()
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == FlowResultType.MENU
-    assert set(result["menu_options"]) == {"general", "restore", "reorder"}
+    assert set(result["menu_options"]) == {"general", "restore", "notifications", "reorder"}
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": "restore"}
@@ -100,6 +104,7 @@ async def test_options_flow_menu_restore(hass: HomeAssistant, setup_integration)
     assert hass.data[DOMAIN][entry.entry_id]["manager"].is_manual_only("switch.forno")
     # Applicato a caldo, senza reload
     assert hass.data[DOMAIN][entry.entry_id]["manager"].restore_mode == "timed"
+    assert hass.states.get("select.avoidblackout_restore_mode").state == "timed"
 
 
 async def test_options_flow_reorder(hass: HomeAssistant, setup_integration):
@@ -152,14 +157,13 @@ async def test_threshold_accepts_any_integer(hass: HomeAssistant, setup_integrat
     )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    threshold_id = next(
-        s.entity_id for s in hass.states.async_all("number") if s.entity_id.endswith("max_threshold")
-    )
-    assert hass.states.get(threshold_id).state == "3950.0"
-    assert hass.states.get(threshold_id).attributes["step"] == 1
+    assert hass.states.get("number.avoidblackout_max_threshold").state == "3950.0"
+    assert hass.states.get("number.avoidblackout_max_threshold").attributes["step"] == 1
 
     await hass.services.async_call(
-        "number", "set_value", {"entity_id": threshold_id, "value": 3333}, blocking=True
+        "number", "set_value",
+        {"entity_id": "number.avoidblackout_max_threshold", "value": 3333},
+        blocking=True,
     )
     await hass.async_block_till_done()
     assert entry.options["max_threshold"] == 3333

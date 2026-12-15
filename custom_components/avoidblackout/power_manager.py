@@ -10,6 +10,7 @@ from typing import Any, Callable
 
 from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -40,6 +41,12 @@ from .const import (
     DEFAULT_UNKNOWN_LOAD_POWER,
     DEVICE_IDLE_POWER_THRESHOLD,
     EVENT_LOAD_SHEDDING,
+    EVENT_TYPE_LOAD_RESTORED,
+    EVENT_TYPE_LOAD_SHED,
+    EVENT_TYPE_OVERLOAD_ENDED,
+    EVENT_TYPE_OVERLOAD_STARTED,
+    EVENT_TYPE_RESTORE_BLOCKED,
+    EVENT_TYPE_TO_BUS,
     FLAP_WINDOW,
     POWER_DROP_MEASURE_DELAY,
     POWER_UNIT_OF_MEASUREMENT,
@@ -49,6 +56,7 @@ from .const import (
     RESTORE_MODE_SMART,
     RESTORE_MODE_TIMED,
     RESTORE_TICK_INTERVAL,
+    SIGNAL_EVENT,
     STATE_MONITORING,
     STATE_SHEDDING,
     STATE_WAITING,
@@ -56,6 +64,7 @@ from .const import (
     STORAGE_VERSION,
 )
 from .coordinator import PowerCoordinator
+from .notifier import Notifier
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -127,12 +136,16 @@ class PowerManager:
         self,
         hass: HomeAssistant,
         coordinator: PowerCoordinator,
+        notifier: Notifier,
         entry_id: str,
+        device_id: str | None,
         config: dict[str, Any],
     ) -> None:
         self.hass = hass
         self.coordinator = coordinator
+        self.notifier = notifier
         self.entry_id = entry_id
+        self.device_id = device_id
 
         self._managed_entities: list[str] = list(config[CONF_MANAGED_ENTITIES])
         self._test_mode: bool = config.get(CONF_TEST_MODE, False)
@@ -184,20 +197,6 @@ class PowerManager:
         self._manual_only: set[str] = set(config.get(CONF_MANUAL_RESTORE_ONLY) or [])
         if notify:
             self._notify_listeners()
-
-    @callback
-    def update_threshold(self, new_threshold: int) -> None:
-        """Aggiorna la soglia massima in tempo reale senza riavvio."""
-        _LOGGER.info("PowerManager: soglia aggiornata %dW → %dW", self._threshold, new_threshold)
-        self._threshold = new_threshold
-
-    @callback
-    def update_debounce(self, new_debounce: int) -> None:
-        """Aggiorna il tempo di debounce in tempo reale senza riavvio."""
-        _LOGGER.info(
-            "PowerManager: debounce aggiornato %ds → %ds", self._debounce_time, new_debounce
-        )
-        self._debounce_time = new_debounce
 
     @property
     def state(self) -> str:
@@ -328,6 +327,7 @@ class PowerManager:
                 _LOGGER.info(
                     "Soglia superata (%.1fW > %dW)", data["total_power"], self._threshold
                 )
+                self._fire(EVENT_TYPE_OVERLOAD_STARTED, {})
             if self._state == STATE_MONITORING:
                 self._start_debounce()
         elif self._state == STATE_WAITING:
@@ -351,6 +351,10 @@ class PowerManager:
             self._shed.remove(load)
             self._save()
             self._notify_listeners()
+            self._fire(
+                EVENT_TYPE_LOAD_RESTORED,
+                self._load_event_data(load) | {"source": "external"},
+            )
 
         # Acceso durante un sovraccarico: il consumo potrebbe non cambiare subito,
         # quindi forziamo una valutazione.
@@ -408,6 +412,7 @@ class PowerManager:
         if self._overload_active and not data.get("is_over_threshold"):
             self._overload_active = False
             _LOGGER.info("Sovraccarico terminato (%.1fW)", data.get("total_power", 0))
+            self._fire(EVENT_TYPE_OVERLOAD_ENDED, {})
 
     def _select_target(self) -> tuple[int, str, float | None] | None:
         """Primo carico in ordine di priorità acceso, non già sganciato e in uso."""
@@ -493,11 +498,25 @@ class PowerManager:
                 partial(self._measure_power_drop, entity_id, total_power),
             )
 
+        self._fire(
+            EVENT_TYPE_LOAD_SHED,
+            self._load_event_data(load) | {"total_before": total_power},
+        )
         self._fire_legacy_event(entity_id, total_power)
-        if load.blocked:
-            _LOGGER.warning(
-                "Ripristino automatico di %s sospeso dopo %d tentativi falliti", entity_id, attempts
+        self.hass.async_create_task(
+            self.notifier.async_load_shed(
+                name,
+                power,
+                total_power,
+                self._threshold,
+                self._shed_names(),
+                self._test_mode,
+                manual_only=self.is_manual_only(entity_id),
             )
+        )
+        if load.blocked:
+            self._fire(EVENT_TYPE_RESTORE_BLOCKED, self._load_event_data(load))
+            self.hass.async_create_task(self.notifier.async_restore_blocked(name, attempts))
 
         self._after_shed()
 
@@ -661,6 +680,17 @@ class PowerManager:
         self._headroom_entity = None
         self._save()
         self._notify_listeners()
+
+        total = (self.coordinator.data or {}).get("total_power", 0)
+        self._fire(
+            EVENT_TYPE_LOAD_RESTORED,
+            self._load_event_data(load) | {"source": "automatic" if automatic else "manual"},
+        )
+        self.hass.async_create_task(
+            self.notifier.async_load_restored(
+                load.name, total, self._shed_names(), automatic, self._test_mode
+            )
+        )
         return True
 
     async def async_restore_loads(self, entity_ids: list[str] | None = None) -> int:
@@ -733,6 +763,35 @@ class PowerManager:
 
     def _shed_names(self) -> list[str]:
         return [load.name for load in self._shed]
+
+    def _load_event_data(self, load: ShedLoad) -> dict[str, Any]:
+        return {
+            "entity_id": load.entity_id,
+            "name": load.name,
+            "power": load.power,
+            "priority": load.priority,
+            "attempts": load.attempts,
+            "manual_only": self.is_manual_only(load.entity_id),
+        }
+
+    @callback
+    def _fire(self, event_type: str, data: dict[str, Any]) -> None:
+        """Genera un evento sul bus e lo inoltra alle entità (event/device trigger)."""
+        status = self.coordinator.data or {}
+        payload = {
+            "entry_id": self.entry_id,
+            "device_id": self.device_id,
+            "type": event_type,
+            **data,
+            "total_power": status.get("total_power", 0),
+            "threshold": self._threshold,
+            "shed_loads": self._shed_names(),
+            "shed_entities": [load.entity_id for load in self._shed],
+            "test_mode": self._test_mode,
+            "timestamp": dt_util.utcnow().isoformat(),
+        }
+        self.hass.bus.async_fire(EVENT_TYPE_TO_BUS[event_type], payload)
+        async_dispatcher_send(self.hass, SIGNAL_EVENT.format(self.entry_id), event_type, payload)
 
     @callback
     def _fire_legacy_event(

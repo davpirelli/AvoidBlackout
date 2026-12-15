@@ -16,6 +16,10 @@ from .const import (
     CONF_MANUAL_RESTORE_ONLY,
     CONF_MAX_THRESHOLD,
     CONF_MIN_OFF_TIME,
+    CONF_NOTIFY_ENTITIES,
+    CONF_NOTIFY_ON_RESTORE,
+    CONF_NOTIFY_PERSISTENT,
+    CONF_NOTIFY_SERVICES,
     CONF_POWER_SENSORS,
     CONF_RESTORE_DELAY,
     CONF_RESTORE_MARGIN,
@@ -26,6 +30,8 @@ from .const import (
     DEBOUNCE_STEP,
     DEFAULT_DEBOUNCE,
     DEFAULT_MIN_OFF_TIME,
+    DEFAULT_NOTIFY_ON_RESTORE,
+    DEFAULT_NOTIFY_PERSISTENT,
     DEFAULT_RESTORE_DELAY,
     DEFAULT_RESTORE_MARGIN,
     DEFAULT_RESTORE_MAX_ATTEMPTS,
@@ -135,6 +141,46 @@ def _restore_schema(
     )
 
 
+def _legacy_notify_services(hass: HomeAssistant) -> list[str]:
+    """Servizi notify legacy disponibili (es. notify.mobile_app_iphone)."""
+    services = hass.services.async_services_for_domain("notify")
+    return sorted(
+        f"notify.{name}"
+        for name in services
+        if name not in ("send_message", "persistent_notification")
+    )
+
+
+def _notify_schema(hass: HomeAssistant, cfg: dict[str, Any]) -> vol.Schema:
+    current_services = list(cfg.get(CONF_NOTIFY_SERVICES) or [])
+    service_options = sorted(set(_legacy_notify_services(hass)) | set(current_services))
+    return vol.Schema(
+        {
+            vol.Optional(
+                CONF_NOTIFY_ENTITIES, default=list(cfg.get(CONF_NOTIFY_ENTITIES) or [])
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="notify", multiple=True)
+            ),
+            vol.Optional(CONF_NOTIFY_SERVICES, default=current_services): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=service_options,
+                    multiple=True,
+                    custom_value=True,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Required(
+                CONF_NOTIFY_PERSISTENT,
+                default=cfg.get(CONF_NOTIFY_PERSISTENT, DEFAULT_NOTIFY_PERSISTENT),
+            ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_NOTIFY_ON_RESTORE,
+                default=cfg.get(CONF_NOTIFY_ON_RESTORE, DEFAULT_NOTIFY_ON_RESTORE),
+            ): selector.BooleanSelector(),
+        }
+    )
+
+
 def _clean_restore_input(user_input: dict[str, Any]) -> dict[str, Any]:
     """I NumberSelector restituiscono float: normalizza a int."""
     return {
@@ -171,7 +217,7 @@ def _validate_threshold_debounce(threshold: float, debounce: float) -> str | Non
 
 
 class AvoidBlackoutConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Config flow: test mode → sensori → soglia → dispositivi → ripristino → riepilogo."""
+    """Config flow: test mode → sensori → soglia → dispositivi → ripristino → notifiche."""
 
     VERSION = 1
 
@@ -253,11 +299,21 @@ class AvoidBlackoutConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_restore(self, user_input: dict[str, Any] | None = None):
         if user_input is not None:
             self._config_data.update(_clean_restore_input(user_input))
-            return await self.async_step_confirm()
+            return await self.async_step_notifications()
 
         return self.async_show_form(
             step_id="restore",
             data_schema=_restore_schema(self.hass, self._config_data, DEFAULT_RESTORE_MODE),
+        )
+
+    async def async_step_notifications(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            self._config_data.update(user_input)
+            return await self.async_step_confirm()
+
+        return self.async_show_form(
+            step_id="notifications",
+            data_schema=_notify_schema(self.hass, self._config_data),
         )
 
     async def async_step_confirm(self, user_input: dict[str, Any] | None = None):
@@ -267,6 +323,9 @@ class AvoidBlackoutConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
 
         cfg = self._config_data
+        notify_count = len(cfg.get(CONF_NOTIFY_ENTITIES) or []) + len(
+            cfg.get(CONF_NOTIFY_SERVICES) or []
+        )
         return self.async_show_form(
             step_id="confirm",
             data_schema=vol.Schema({}),
@@ -276,6 +335,7 @@ class AvoidBlackoutConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "debounce": str(cfg.get(CONF_DEBOUNCE_TIME, 0)),
                 "devices_count": str(len(cfg.get(CONF_MANAGED_ENTITIES, []))),
                 "restore_mode": str(cfg.get(CONF_RESTORE_MODE, DEFAULT_RESTORE_MODE)),
+                "notify_count": str(notify_count),
                 "test_mode": "✔" if cfg.get(CONF_TEST_MODE) else "✘",
             },
         )
@@ -290,7 +350,7 @@ class AvoidBlackoutConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class AvoidBlackoutOptionsFlow(config_entries.OptionsFlow):
-    """Options flow a menu: generale, ripristino, riordino priorità."""
+    """Options flow a menu: generale, ripristino, notifiche, riordino priorità."""
 
     @property
     def _current(self) -> dict[str, Any]:
@@ -302,7 +362,7 @@ class AvoidBlackoutOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         return self.async_show_menu(
             step_id="init",
-            menu_options=["general", "restore", "reorder"],
+            menu_options=["general", "restore", "notifications", "reorder"],
         )
 
     async def async_step_general(self, user_input: dict[str, Any] | None = None):
@@ -349,6 +409,14 @@ class AvoidBlackoutOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(
             step_id="restore",
             data_schema=_restore_schema(self.hass, self._current, DEFAULT_RESTORE_MODE_LEGACY),
+        )
+
+    async def async_step_notifications(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            return self._save(user_input)
+        return self.async_show_form(
+            step_id="notifications",
+            data_schema=_notify_schema(self.hass, self._current),
         )
 
     async def async_step_reorder(self, user_input: dict[str, Any] | None = None):

@@ -20,6 +20,7 @@ from custom_components.avoidblackout.const import (
     CONF_MANAGED_ENTITIES,
     CONF_MAX_THRESHOLD,
     CONF_MIN_OFF_TIME,
+    CONF_NOTIFY_PERSISTENT,
     CONF_POWER_SENSORS,
     CONF_RESTORE_DELAY,
     CONF_RESTORE_MARGIN,
@@ -146,6 +147,7 @@ def base_config(**overrides: Any) -> dict[str, Any]:
         CONF_RESTORE_MARGIN: 200,
         CONF_RESTORE_STABLE_TIME: 20,
         CONF_RESTORE_MAX_ATTEMPTS: 2,
+        CONF_NOTIFY_PERSISTENT: False,
     }
     config.update(overrides)
     return config
@@ -183,7 +185,21 @@ def advance(hass: HomeAssistant, freezer):
 
 @pytest.fixture
 def events(hass: HomeAssistant):
-    """Raccoglie gli eventi powermanager_load_shedding dal bus."""
+    """Raccoglie gli eventi avoidblackout_* dal bus."""
+    collected: list[tuple[str, dict]] = []
+
+    @callback
+    def _listener(event) -> None:
+        if event.event_type.startswith("avoidblackout_"):
+            collected.append((event.event_type, dict(event.data)))
+
+    hass.bus.async_listen("*", _listener)
+    return collected
+
+
+@pytest.fixture
+def legacy_events(hass: HomeAssistant):
+    """Raccoglie gli eventi powermanager_load_shedding (compatibilità)."""
     collected: list[dict] = []
 
     @callback

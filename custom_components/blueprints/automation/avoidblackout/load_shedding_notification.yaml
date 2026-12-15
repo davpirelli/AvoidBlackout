@@ -1,44 +1,68 @@
 blueprint:
   name: AvoidBlackout Notifications
-  description: Invia una notifica quando AvoidBlackout spegne un dispositivo per sovraccarico.
+  description: >
+    Invia una notifica quando AvoidBlackout sgancia un carico per sovraccarico
+    (e, opzionalmente, quando lo ripristina). Il messaggio include l'elenco di
+    tutti i carichi attualmente sganciati.
+    In alternativa puoi configurare le notifiche dirette dalle opzioni
+    dell'integrazione, oppure usare i trigger del dispositivo AvoidBlackout.
   domain: automation
   input:
     notify_service:
-      name: Servizio Notifiche
+      name: Servizio notifiche
       description: Il servizio da usare per inviare le notifiche (es. notify.mobile_app_iphone).
       selector:
         text:
     notification_title:
-      name: Titolo Notifica
+      name: Titolo notifica
       description: Il titolo del messaggio di notifica.
-      default: "⚡ AvoidBlackout: Carico Scollegato"
+      default: "⚡ AvoidBlackout: carico sganciato"
     include_power_info:
       name: Includi info potenza
       description: Se includere i Watt totali nel messaggio.
       default: true
       selector:
         boolean:
+    notify_on_restore:
+      name: Notifica anche il ripristino
+      description: Invia una notifica anche quando un carico viene riacceso.
+      default: true
+      selector:
+        boolean:
 
-mode: parallel
+mode: queued
 
-trigger:
-  - platform: event
-    event_type: powermanager_load_shedding
+triggers:
+  - trigger: event
+    event_type: avoidblackout_load_shed
+    id: shed
+  - trigger: event
+    event_type: avoidblackout_load_restored
+    id: restored
 
-action:
-  - variables:
-      include_power: !input include_power_info
-      notify_service: !input notify_service
-      notif_title: !input notification_title
-  - service: "{{ notify_service }}"
+variables:
+  include_power: !input include_power_info
+  notify_on_restore: !input notify_on_restore
+  notify_service: !input notify_service
+  notif_title: !input notification_title
+
+conditions:
+  - condition: template
+    value_template: "{{ trigger.id == 'shed' or notify_on_restore }}"
+
+actions:
+  - action: "{{ notify_service }}"
     data:
-      title: "{{ notif_title }}"
+      title: >
+        {% if trigger.id == 'shed' %}{{ notif_title }}{% else %}🔌 AvoidBlackout: carico ripristinato{% endif %}
       message: >
-        {% set entity = trigger.event.data.entity_id %}
-        {% set power = trigger.event.data.total_power %}
-        {% set threshold = trigger.event.data.threshold %}
-        
-        Soglia superata! Ho spento: {{ state_attr(entity, 'friendly_name') or entity }}.
-        {% if include_power %}
-        Consumo totale: {{ power }}W (Soglia: {{ threshold }}W).
+        {% set ev = trigger.event.data %}
+        {% set others = ev.shed_loads | default([]) %}
+        {% if trigger.id == 'shed' %}
+        Soglia superata! Ho spento: {{ ev.name or ev.entity_id }}{% if ev.power %} ({{ ev.power | round(0) | int }} W){% endif %}.
+        {% if others | length > 1 %}Carichi sganciati: {{ others | join(', ') }}.{% endif %}
+        {% else %}
+        Riacceso: {{ ev.name or ev.entity_id }}.
+        {% if others | length > 0 %}Ancora sganciati: {{ others | join(', ') }}.{% else %}Tutti i carichi sono stati ripristinati.{% endif %}
         {% endif %}
+        {% if include_power %}Consumo totale: {{ ev.total_power | round(0) | int }} W (soglia: {{ ev.threshold }} W).{% endif %}

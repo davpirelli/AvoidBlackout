@@ -14,7 +14,7 @@ def status(hass: HomeAssistant):
     return hass.states.get("sensor.avoidblackout_status")
 
 
-async def test_sheds_by_priority(hass: HomeAssistant, plant, setup_integration, events, advance):
+async def test_sheds_by_priority(hass: HomeAssistant, plant, setup_integration, legacy_events, advance):
     """Regressione: il flusso base debounce -> sgancio resta invariato."""
     await setup_integration()
     await plant.set("switch.forno", True)
@@ -24,7 +24,7 @@ async def test_sheds_by_priority(hass: HomeAssistant, plant, setup_integration, 
     await advance(11)
     assert plant.on["switch.forno"] is False
     assert plant.on["switch.lavatrice"] is True
-    assert [e["entity_id"] for e in events] == ["switch.forno"]
+    assert [e["entity_id"] for e in legacy_events] == ["switch.forno"]
     assert status(hass).state == "monitoring"
 
 
@@ -70,7 +70,7 @@ async def test_no_decision_without_power_data(hass: HomeAssistant, plant, setup_
 
 
 async def test_test_mode_does_not_repeat_same_device(
-    hass: HomeAssistant, plant, setup_integration, events, advance
+    hass: HomeAssistant, plant, setup_integration, legacy_events, advance
 ):
     """In modalità test i dispositivi restano accesi: non va scelto sempre il primo."""
     await setup_integration(test_mode=True)
@@ -81,7 +81,7 @@ async def test_test_mode_does_not_repeat_same_device(
     await advance(60, step=1)
 
     assert plant.calls == []  # in test mode non si spegne nulla davvero
-    assert [e["entity_id"] for e in events] == list(LOADS)
+    assert [e["entity_id"] for e in legacy_events] == list(LOADS)
 
 
 async def test_reload_entry(hass: HomeAssistant, plant, setup_integration):
@@ -118,6 +118,10 @@ async def test_config_flow_shows_confirm_step(hass: HomeAssistant, plant):
             "restore_stable_time": 60.0,
             "restore_max_attempts": 3.0,
         },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"notify_entities": [], "notify_services": [], "notify_persistent": False, "notify_on_restore": False},
     )
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "confirm"
