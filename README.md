@@ -219,7 +219,7 @@ docker build -f dev/Dockerfile.test -t avoidblackout-tests dev && docker run --r
 ## 🤝 Contributors
 
 - [@davpirelli](https://github.com/davpirelli) — author and maintainer
-- [@MazzMat](https://github.com/MazzMat) — unavailable sensor handling, test mode and config flow fixes, development environment and test suite ([#1](https://github.com/davpirelli/AvoidBlackout/pull/1))
+- [@MazzMat](https://github.com/MazzMat) — unavailable sensor handling, test mode and config flow fixes, development environment and test suite ([#1](https://github.com/davpirelli/AvoidBlackout/pull/1)); automatic restore of shed loads ([#2](https://github.com/davpirelli/AvoidBlackout/pull/2))
 
 Contributions are welcome: open an issue or a pull request.
 
