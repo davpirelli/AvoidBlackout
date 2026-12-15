@@ -11,6 +11,98 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.0] - 2026-12-15
+
+### Added
+- **Automatic restore of shed loads** ([#2](https://github.com/davpirelli/AvoidBlackout/pull/2), thanks @MazzMat), with three modes:
+  - `off`: manual restore only. Default for existing installations, so nothing changes on upgrade.
+  - `timed`: restores a load after a delay (default 10 min) if consumption is below the threshold.
+  - `smart`: restores a load when `consumption + load power + margin ≤ threshold` holds for a stable time (default 200 W, 60 s). Default for new installations.
+- Restore rules: one load at a time in LIFO order, minimum off time (default 180 s, protects compressors and heat pumps), at least 30 s between restores.
+- Anti-flapping: a load shed again within 5 minutes counts as a failed attempt and the wait doubles; after N failures (default 3) automatic restore is suspended for that load.
+- Per-device "Manual restore only" flag: the load is shed normally but never turned back on automatically.
+- Load power read from the power sensor on the same device; otherwise estimated from the drop in total consumption after shedding (fallback 1000 W).
+- Shed loads list persisted to `.storage/avoidblackout.<entry_id>` and restored after a Home Assistant restart.
+- New `avoidblackout.restore_loads` service: turns shed loads back on immediately (all, or the given `entity_id`).
+- Status sensor attributes `shed_loads`, `restore` and `entry_id`.
+- "Automatic restore" step in the config flow; the options flow is now a menu (General / Automatic restore / Reorder).
+
+### Changed
+- `PowerManager` rewritten: debounce uses Home Assistant timers, `shedding` is an explicit state, and the manager returns to `monitoring` right after the last shed.
+- A shed load turned back on manually is removed from the list, without counting as a failed attempt. A load turned off manually is never added.
+- Restore settings apply live, without reloading the integration.
+
+### Fixed
+- The coordinator now starts before the manager: previously the initial check never ran because `coordinator.data` was still `None`.
+- `reset_history` documentation: it forgets shed loads **without** turning them back on (behaviour unchanged).
+
+---
+
+## [1.2.4] - 2026-12-15
+
+### Changed
+- Maintenance release for the Home Assistant Marketplace submission, created after a successful validation run. CI uses `actions/checkout` v5.
+
+---
+
+## [1.2.3] - 2026-12-15
+
+### Added
+- MIT `LICENSE` file.
+- GitHub workflow running the HACS action and hassfest on every push, pull request and nightly.
+- Contributors section in the README.
+
+### Fixed
+- `hacs.json`: removed the `domain` and `render_readme` keys, no longer allowed.
+- `manifest.json`: keys sorted as required by hassfest.
+- Declared `CONFIG_SCHEMA` (configuration from the UI only).
+- Brand icon resized to 256×256, with a 512×512 `icon@2x.png`.
+
+---
+
+## [1.2.2] - 2026-12-15
+
+### Fixed
+- **Unavailable/unknown power sensors** ([#1](https://github.com/davpirelli/AvoidBlackout/pull/1), thanks @MazzMat): the last known value is used instead of 0 W, so an ongoing overload is no longer missed. New `stale_sensors` attribute; no decisions until at least one sensor has reported a value.
+- Test mode: devices already shed in the current cycle are skipped instead of picking the first device again.
+- Config flow: the confirmation summary is now shown.
+- Threshold and debounce accept any integer (step 1 W / 1 s) and are stored as integers.
+- Status sensor `threshold` attribute updates immediately after a change from the number entity.
+
+### Changed
+- Card registration moved to a helper that runs once per Home Assistant start.
+- Added a development environment (`dev/`) and a pytest suite (`tests/`).
+
+---
+
+## [1.2.1] - 2026-05-12
+
+### Fixed
+- The card is also registered as a Lovelace dashboard resource, loaded before the dashboard renders, to fix "Custom element doesn't exist: avoidblackout-card" on refresh.
+
+---
+
+## [1.2.0] - 2026-05-12
+
+### Added
+- Idle devices are skipped during load shedding: the power sensor of each managed device is auto-discovered through its device, and devices drawing less than 10 W are not turned off. Devices without a power sensor keep the previous behaviour.
+
+---
+
+## [1.1.5] - 2026-05-12
+
+### Fixed
+- `ll-rebuild` is dispatched after `customElements.define`, so Lovelace rebuilds cards that failed on the first render.
+
+---
+
+## [1.1.4] - 2026-05-12
+
+### Fixed
+- The card's static path is always registered with the async API (`async_register_static_paths`), fixing "Custom element not found" after a dashboard refresh.
+
+---
+
 ## [1.1.3] - 2026-03-09
 
 ### Fixed
