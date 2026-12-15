@@ -11,6 +11,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.4.0] - 2026-12-15
+
+### Added
+- **Notifications** ([#3](https://github.com/davpirelli/AvoidBlackout/pull/3), thanks @MazzMat): `notify.*` entities, legacy notify services (e.g. the Companion app) and a single Home Assistant persistent notification, updated on every event and dismissed once all loads are restored. Optional notification on restore. Italian and English messages listing the shed loads.
+- Bus events `avoidblackout_load_shed`, `avoidblackout_load_restored` (with `source`: `automatic`, `manual`, `external`), `avoidblackout_overload_started`, `avoidblackout_overload_ended` and `avoidblackout_restore_blocked`. The legacy `powermanager_load_shedding` event is still fired.
+- Device triggers for the same events, available in the automation editor.
+- Readable logbook entries linked to the affected load.
+- New entities: `sensor.avoidblackout_shed_loads`, `binary_sensor.avoidblackout_overload`, `event.avoidblackout_activity`, `select.avoidblackout_restore_mode`.
+- Card: per-load power, time since shed, failed attempts, "manual only" flag and a **Turn on** button; next restore countdown or required headroom; separate **Restore all** and **Forget** buttons.
+- "Notifications" step in the config flow and in the options menu.
+
+### Changed
+- Persistent notification and notification on restore are **on by default**, also for existing installations. They can be turned off from Configure → Notifications.
+- All entities are grouped under the "AvoidBlackout PowerManager" device. Existing `entity_id`s are kept.
+- Number entities write to the options and changes apply live; a full reload happens only when sensors, managed devices or test mode change.
+- Services without `entry_id` apply to every instance (previously only the first one). Service names and descriptions moved to the translations.
+- Blueprint updated to the `triggers:` syntax, with the list of shed loads.
+- `notify` and `persistent_notification` added to `after_dependencies`.
+
+### Fixed
+- The card's single "Restore" button only forgot the shed loads without turning them on; it is replaced by separate **Restore all** and **Forget** buttons.
+
+---
+
 ## [1.3.0] - 2026-12-15
 
 ### Added
