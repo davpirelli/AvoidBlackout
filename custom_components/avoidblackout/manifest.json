@@ -1,19 +1,22 @@
 {
   "domain": "avoidblackout",
   "name": "AvoidBlackout - PowerManager",
-  "codeowners": [
-    "@davpirelli"
-  ],
-  "config_flow": true,
-  "documentation": "https://github.com/davpirelli/avoidblackout",
-  "issue_tracker": "https://github.com/davpirelli/AvoidBlackout/issues",
-  "iot_class": "local_push",
-  "version": "1.2.2",
-  "requirements": [],
-  "dependencies": ["frontend", "http"],
   "after_dependencies": [
     "template",
     "input_number",
     "input_boolean"
-  ]
+  ],
+  "codeowners": [
+    "@davpirelli"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
+  "documentation": "https://github.com/davpirelli/avoidblackout",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/davpirelli/AvoidBlackout/issues",
+  "requirements": [],
+  "version": "1.2.2"
 }
