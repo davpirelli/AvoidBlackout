@@ -78,6 +78,8 @@ class AvoidBlackoutStatusSensor(CoordinatorEntity, SensorEntity):
             "shutdown_entities": status.get("shutdown_entities", []),
             "managed_entities_count": status.get("managed_entities_count", 0),
             "test_mode": status.get("test_mode", False),
+            # Sensori non disponibili per cui si usa l'ultimo valore noto
+            "stale_sensors": data.get("stale_sensors", []),
         }
 
     @callback

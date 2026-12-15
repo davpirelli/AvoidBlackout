@@ -106,6 +106,7 @@ entities:
 | `shutdown_entities` | List of devices currently turned off by the integration |
 | `managed_entities_count` | Number of managed devices |
 | `test_mode` | `true` if test mode is active |
+| `stale_sensors` | Power sensors currently `unavailable`/`unknown`: their last known value is used instead of 0 W |
 
 ---
 
@@ -167,6 +168,20 @@ triggers:
 **v1.1.3** — Fixed "Custom element doesn't exist" error on startup by adding `frontend` and `http` dependencies.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.
+
+## 🧑‍💻 Development
+
+A local Home Assistant test instance with a simulated electrical system lives in `dev/`:
+
+```bash
+docker compose -f dev/docker-compose.yml up -d
+```
+
+Tests run in Docker:
+
+```bash
+docker build -f dev/Dockerfile.test -t avoidblackout-tests dev && docker run --rm -v "$PWD":/app avoidblackout-tests
+```
 
 ---
 

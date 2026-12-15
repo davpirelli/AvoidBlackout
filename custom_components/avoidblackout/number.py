@@ -115,9 +115,11 @@ class AvoidBlackoutThresholdNumber(_AvoidBlackoutNumberBase):
             new_threshold,
         )
 
-        # Applica subito al coordinator e manager
-        self._coordinator.update_threshold(new_threshold)
+        # Applica subito a manager e coordinator. Il manager va aggiornato per
+        # primo: il coordinator notifica subito il sensore di stato, che legge
+        # la soglia dal manager.
         self._manager.update_threshold(new_threshold)
+        self._coordinator.update_threshold(new_threshold)
 
         # Aggiorna stato locale
         self._attr_native_value = float(new_threshold)

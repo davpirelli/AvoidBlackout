@@ -1,0 +1,21 @@
+# Configurazione HA di test per AvoidBlackout
+homeassistant:
+  language: it
+  country: IT
+  time_zone: Europe/Rome
+  unit_system: metric
+
+default_config:
+
+logger:
+  default: warning
+  logs:
+    custom_components.avoidblackout: debug
+    custom_components.fakeplant: info
+
+# Impianto elettrico simulato (vedi custom_components/fakeplant)
+fakeplant:
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml

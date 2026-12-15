@@ -54,5 +54,5 @@ MIN_THRESHOLD = 100  # Watt
 MAX_THRESHOLD = 10000  # Watt
 MIN_DEBOUNCE = 5  # secondi
 MAX_DEBOUNCE = 300  # secondi
-THRESHOLD_STEP = 100  # Watt
-DEBOUNCE_STEP = 5  # secondi
+THRESHOLD_STEP = 1  # Watt
+DEBOUNCE_STEP = 1  # secondi

@@ -184,6 +184,10 @@ class PowerManager:
         Implementa la logica della state machine.
         """
         data = self.coordinator.data
+        if not data or not data.get("available", True):
+            # Nessun sensore ha ancora un valore valido: non prendere decisioni
+            _LOGGER.debug("Dati di potenza non disponibili, nessuna azione")
+            return
         total_power = data.get("total_power", 0)
         is_over = data.get("is_over_threshold", False)
 
@@ -397,6 +401,16 @@ class PowerManager:
 
         # Cerca il primo dispositivo acceso E che sta consumando
         for index, entity_id in enumerate(self._managed_entities):
+            if entity_id in self._shutdown_entities:
+                # Già sganciato in questo ciclo. Serve soprattutto in modalità test,
+                # dove il dispositivo resta acceso e verrebbe scelto all'infinito.
+                _LOGGER.debug(
+                    "Dispositivo %s (priorità %d) già sganciato, passo al prossimo",
+                    entity_id,
+                    index,
+                )
+                continue
+
             state = self.hass.states.get(entity_id)
             if not state or state.state != "on":
                 _LOGGER.debug(

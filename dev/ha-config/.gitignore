@@ -1,0 +1,9 @@
+# File runtime di Home Assistant: si traccia solo configuration.yaml e fakeplant
+*
+!.gitignore
+!configuration.yaml
+!custom_components/
+custom_components/*
+!custom_components/fakeplant/
+!custom_components/fakeplant/**
+**/__pycache__/

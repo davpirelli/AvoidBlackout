@@ -7,3 +7,9 @@ CLAUDE.md
 
 # MCP
 .mcp.json
+
+# Ambiente di test locale
+dev/README.md
+__pycache__/
+.pytest_cache/
+dev/.ha_token

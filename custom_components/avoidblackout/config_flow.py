@@ -156,8 +156,9 @@ class AvoidBlackoutConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             debounce_valid, debounce_error = self._validate_debounce(debounce)
 
             if threshold_valid and debounce_valid:
-                self._config_data[CONF_MAX_THRESHOLD] = threshold
-                self._config_data[CONF_DEBOUNCE_TIME] = debounce
+                # Il NumberSelector restituisce float: si salvano interi
+                self._config_data[CONF_MAX_THRESHOLD] = int(threshold)
+                self._config_data[CONF_DEBOUNCE_TIME] = int(debounce)
                 _LOGGER.debug(
                     "Step threshold completato, soglia=%dW, debounce=%ds",
                     threshold,
@@ -262,7 +263,7 @@ class AvoidBlackoutConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         Returns:
             FlowResult con creazione entry
         """
-        if user_input is not None or user_input is None:
+        if user_input is not None:
             # Crea entry con tutti i dati raccolti
             title = "AvoidBlackout PowerManager"
 
@@ -278,12 +279,13 @@ class AvoidBlackoutConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # Mostra riepilogo configurazione
         return self.async_show_form(
             step_id="confirm",
+            data_schema=vol.Schema({}),
             description_placeholders={
                 "sensors_count": str(len(self._config_data.get(CONF_POWER_SENSORS, []))),
                 "threshold": str(self._config_data.get(CONF_MAX_THRESHOLD, 0)),
                 "debounce": str(self._config_data.get(CONF_DEBOUNCE_TIME, 0)),
                 "devices_count": str(len(self._config_data.get(CONF_MANAGED_ENTITIES, []))),
-                "test_mode": "Sì" if self._config_data.get(CONF_TEST_MODE, False) else "No",
+                "test_mode": "✔" if self._config_data.get(CONF_TEST_MODE, False) else "✘",
             },
         )
 
