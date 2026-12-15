@@ -6,6 +6,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from homeassistant.const import CONF_NAME, Platform
@@ -25,6 +26,9 @@ from .power_manager import PowerManager
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.NUMBER]
+
+# Integrazione configurabile solo da UI (config flow): nessuna chiave in configuration.yaml
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 FRONTEND_REGISTERED_KEY = f"{DOMAIN}_frontend_registered"
 
@@ -129,7 +133,7 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
     ])
     
     # Aggiunge la card al frontend con un parametro versione per forzare il refresh della cache browser
-    version = "1.2.2" # Dovrebbe corrispondere al manifest
+    version = "1.2.3" # Dovrebbe corrispondere al manifest
     card_url = f"{static_path}/avoidblackout-card.js?v={version}"
     add_extra_js_url(hass, card_url)
 
