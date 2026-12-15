@@ -124,7 +124,7 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
     )
 
     # Parametro versione per forzare il refresh della cache browser
-    version = "1.3.0"  # Dovrebbe corrispondere al manifest
+    version = "1.4.0"  # Dovrebbe corrispondere al manifest
     card_url = f"{STATIC_PATH}/avoidblackout-card.js?v={version}"
     add_extra_js_url(hass, card_url)
 
