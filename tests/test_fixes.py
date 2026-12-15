@@ -14,15 +14,14 @@ def status(hass: HomeAssistant):
     return hass.states.get("sensor.avoidblackout_status")
 
 
-async def test_sheds_by_priority(
-    hass: HomeAssistant, plant, setup_integration, events, instant_sleep
-):
+async def test_sheds_by_priority(hass: HomeAssistant, plant, setup_integration, events, advance):
     """Regressione: il flusso base debounce -> sgancio resta invariato."""
     await setup_integration()
     await plant.set("switch.forno", True)
     await plant.set("switch.lavatrice", True)  # 400 + 1800 + 2000 = 4200 W > 3300 W
+    assert status(hass).state == "waiting"
 
-    assert 10 in instant_sleep  # debounce configurato
+    await advance(11)
     assert plant.on["switch.forno"] is False
     assert plant.on["switch.lavatrice"] is True
     assert [e["entity_id"] for e in events] == ["switch.forno"]
@@ -42,7 +41,7 @@ async def test_unavailable_sensor_keeps_last_value(hass: HomeAssistant, plant, s
 
 
 async def test_overload_detected_while_sensor_unavailable(
-    hass: HomeAssistant, plant, setup_integration
+    hass: HomeAssistant, plant, setup_integration, advance
 ):
     """Se il contatore va unavailable durante un sovraccarico, lo sgancio avviene lo stesso."""
     await setup_integration()
@@ -51,6 +50,7 @@ async def test_overload_detected_while_sensor_unavailable(
     plant.publish()  # 4200 W: parte il debounce
     hass.states.async_set(METER, "unavailable")  # il contatore sparisce prima della scadenza
     await hass.async_block_till_done()
+    await advance(11)
 
     # Con 0 W al posto del valore reale lo sgancio non sarebbe mai avvenuto
     assert plant.on["switch.forno"] is False
@@ -70,7 +70,7 @@ async def test_no_decision_without_power_data(hass: HomeAssistant, plant, setup_
 
 
 async def test_test_mode_does_not_repeat_same_device(
-    hass: HomeAssistant, plant, setup_integration, events
+    hass: HomeAssistant, plant, setup_integration, events, advance
 ):
     """In modalità test i dispositivi restano accesi: non va scelto sempre il primo."""
     await setup_integration(test_mode=True)
@@ -78,11 +78,10 @@ async def test_test_mode_does_not_repeat_same_device(
         plant.on[entity_id] = True
     plant.publish()  # 5400 W, tutti accesi in un colpo
     await hass.async_block_till_done()
+    await advance(60, step=1)
 
     assert plant.calls == []  # in test mode non si spegne nulla davvero
-    shed = [e["entity_id"] for e in events]
-    assert shed[:3] == list(LOADS)
-    assert len(set(shed[:3])) == 3
+    assert [e["entity_id"] for e in events] == list(LOADS)
 
 
 async def test_reload_entry(hass: HomeAssistant, plant, setup_integration):
@@ -108,6 +107,17 @@ async def test_config_flow_shows_confirm_step(hass: HomeAssistant, plant):
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"managed_entities": list(LOADS)}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "restore_mode": "off",
+            "min_off_time": 180.0,
+            "restore_delay": 10.0,
+            "restore_margin": 200.0,
+            "restore_stable_time": 60.0,
+            "restore_max_attempts": 3.0,
+        },
     )
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "confirm"

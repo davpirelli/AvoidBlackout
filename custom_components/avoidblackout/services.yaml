@@ -14,7 +14,7 @@ simulate_overload:
 
 reset_history:
   name: Reset Storico
-  description: Resetta l'elenco dei dispositivi scollegati e ricomincia a monitorare dalla priorità massima.
+  description: Svuota l'elenco dei dispositivi scollegati senza riaccenderli e ricomincia a monitorare dalla priorità massima.
   fields:
     entry_id:
       name: ID Config Entry
@@ -22,3 +22,24 @@ reset_history:
       required: false
       selector:
         text:
+
+restore_loads:
+  name: Ripristina Carichi
+  description: Riaccende subito i dispositivi scollegati (tutti, o solo quelli indicati), senza attendere il ripristino automatico.
+  fields:
+    entry_id:
+      name: ID Config Entry
+      description: ID della config entry (opzionale, usa la prima disponibile se non specificato)
+      required: false
+      selector:
+        text:
+    entity_id:
+      name: Dispositivi
+      description: Dispositivi da riaccendere (opzionale, predefinito tutti)
+      required: false
+      selector:
+        entity:
+          multiple: true
+          domain:
+            - switch
+            - light

@@ -1,9 +1,7 @@
 """Fixture comuni: un impianto simulato con switch, sensori di potenza e contatore."""
 from __future__ import annotations
 
-import asyncio
 from datetime import timedelta
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -21,9 +19,16 @@ from custom_components.avoidblackout.const import (
     CONF_DEBOUNCE_TIME,
     CONF_MANAGED_ENTITIES,
     CONF_MAX_THRESHOLD,
+    CONF_MIN_OFF_TIME,
     CONF_POWER_SENSORS,
+    CONF_RESTORE_DELAY,
+    CONF_RESTORE_MARGIN,
+    CONF_RESTORE_MAX_ATTEMPTS,
+    CONF_RESTORE_MODE,
+    CONF_RESTORE_STABLE_TIME,
     CONF_TEST_MODE,
     DOMAIN,
+    RESTORE_MODE_SMART,
 )
 
 METER = "sensor.meter"
@@ -47,24 +52,6 @@ def skip_frontend(hass: HomeAssistant):
 
     with patch("custom_components.avoidblackout._async_register_frontend", _noop):
         yield
-
-
-@pytest.fixture(autouse=True)
-def instant_sleep():
-    """Il debounce del PowerManager usa asyncio.sleep: nei test scade subito.
-
-    Le attese richieste vengono registrate in `instant_sleep` per poterle verificare.
-    """
-    requested: list[float] = []
-    real_sleep = asyncio.sleep
-
-    async def _sleep(seconds: float) -> None:
-        requested.append(seconds)
-        await real_sleep(0)
-
-    fake_asyncio = SimpleNamespace(sleep=_sleep, CancelledError=asyncio.CancelledError)
-    with patch("custom_components.avoidblackout.power_manager.asyncio", fake_asyncio):
-        yield requested
 
 
 class FakePlant:
@@ -153,6 +140,12 @@ def base_config(**overrides: Any) -> dict[str, Any]:
         CONF_MAX_THRESHOLD: 3300,
         CONF_DEBOUNCE_TIME: 10,
         CONF_MANAGED_ENTITIES: list(LOADS),
+        CONF_RESTORE_MODE: RESTORE_MODE_SMART,
+        CONF_MIN_OFF_TIME: 30,
+        CONF_RESTORE_DELAY: 1,
+        CONF_RESTORE_MARGIN: 200,
+        CONF_RESTORE_STABLE_TIME: 20,
+        CONF_RESTORE_MAX_ATTEMPTS: 2,
     }
     config.update(overrides)
     return config
