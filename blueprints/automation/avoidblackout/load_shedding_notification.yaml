@@ -1,0 +1,74 @@
+blueprint:
+  name: AvoidBlackout Notifications
+  description: >
+    Sends a notification when AvoidBlackout sheds a load because of an overload
+    (and, optionally, when the load is restored). The message lists all the
+    loads that are currently shed.
+    Alternatively, you can set up direct notifications in the integration
+    options, or use the AvoidBlackout device triggers.
+  domain: automation
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    notify_service:
+      name: Notification action
+      description: >
+        The notify action used to send the notifications
+        (e.g. notify.mobile_app_iphone). Notify entities are not supported.
+      selector:
+        text:
+    notification_title:
+      name: Notification title
+      description: The title of the notification sent when a load is shed.
+      default: "⚡ AvoidBlackout: load shed"
+      selector:
+        text:
+    include_power_info:
+      name: Include power info
+      description: Whether to include the total power (W) in the message.
+      default: true
+      selector:
+        boolean:
+    notify_on_restore:
+      name: Notify on restore
+      description: Also send a notification when a load is turned back on.
+      default: true
+      selector:
+        boolean:
+
+mode: queued
+
+triggers:
+  - trigger: event
+    event_type: avoidblackout_load_shed
+    id: shed
+  - trigger: event
+    event_type: avoidblackout_load_restored
+    id: restored
+
+variables:
+  include_power: !input include_power_info
+  notify_on_restore: !input notify_on_restore
+  notify_service: !input notify_service
+  notif_title: !input notification_title
+
+conditions:
+  - condition: template
+    value_template: "{{ trigger.id == 'shed' or notify_on_restore }}"
+
+actions:
+  - action: "{{ notify_service }}"
+    data:
+      title: >
+        {% if trigger.id == 'shed' %}{{ notif_title }}{% else %}🔌 AvoidBlackout: load restored{% endif %}{% if trigger.event.data.test_mode %} (TEST){% endif %}
+      message: >
+        {% set ev = trigger.event.data %}
+        {% set others = ev.shed_loads | default([]) %}
+        {% if trigger.id == 'shed' %}
+        Threshold exceeded! Turned off: {{ ev.name or ev.entity_id }}{% if ev.power %} ({{ ev.power | round(0) | int }} W){% endif %}.
+        {% if others | length > 1 %}Shed loads: {{ others | join(', ') }}.{% endif %}
+        {% else %}
+        Turned back on: {{ ev.name or ev.entity_id }}.
+        {% if others | length > 0 %}Still shed: {{ others | join(', ') }}.{% else %}All loads have been restored.{% endif %}
+        {% endif %}
+        {% if include_power %}Total power: {{ ev.total_power | round(0) | int }} W (threshold: {{ ev.threshold }} W).{% endif %}

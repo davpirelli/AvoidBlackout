@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.4.1] - 2026-12-28
+
+### Changed
+- The notifications blueprint moved to `blueprints/automation/avoidblackout/` in the repository root. It is not installed with the integration: the README now has an import link.
+- Blueprint texts translated into English. It now requires Home Assistant 2024.10 or later.
+
+### Fixed
+- Blueprint: in test mode the notification title is marked with "(TEST)".
+
+### Security
+- Card: the `threshold`, `attempts` and `needed_power` attributes are no longer inserted into the HTML unescaped.
+
+---
+
 ## [1.4.0] - 2026-12-15
 
 ### Added

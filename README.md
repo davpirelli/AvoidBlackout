@@ -171,7 +171,9 @@ target:
 
 ### Blueprint
 
-A Blueprint is also included: **Settings → Automations & Scenes → Blueprints → AvoidBlackout Notifications**. It notifies on shedding (and optionally restore) with the list of shed loads.
+The optional **AvoidBlackout Notifications** blueprint notifies on shedding (and optionally restore) with the list of shed loads. It is not installed with the integration, import it with this link:
+
+[![Import the blueprint into Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fdavpirelli%2FAvoidBlackout%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Favoidblackout%2Fload_shedding_notification.yaml)
 
 ---
 

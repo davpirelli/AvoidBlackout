@@ -10,7 +10,7 @@ services:
       - ./ha-config:/config
       # L'integrazione in sviluppo è montata direttamente: basta riavviare HA per provarla
       - ../custom_components/avoidblackout:/config/custom_components/avoidblackout
-      - ../custom_components/blueprints/automation/avoidblackout:/config/blueprints/automation/avoidblackout
+      - ../blueprints/automation/avoidblackout:/config/blueprints/automation/avoidblackout
     ports:
       - "8123:8123"
     environment:

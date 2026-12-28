@@ -176,7 +176,8 @@ class AvoidBlackoutCard extends HTMLElement {
     const state = stateObj.state;
     const attr = stateObj.attributes;
     const power = Math.round(attr.total_power || 0);
-    const threshold = attr.threshold || 1;
+    // Number(): la card accetta qualsiasi entità, un attributo testuale non deve finire nell'HTML
+    const threshold = Number(attr.threshold) || 1;
     const pct = Math.min((power / threshold) * 100, 100);
     const loads = attr.shed_loads
       || (attr.shutdown_entities || []).map((e) => ({ entity_id: e }));
@@ -199,7 +200,7 @@ class AvoidBlackoutCard extends HTMLElement {
       if (load.shed_at) meta.push(`<span class="ago" data-since="${escapeHtml(load.shed_at)}"></span>`);
       if (load.manual_only) meta.push(`<span class="warn">${t.manual_only}</span>`);
       else if (load.blocked) meta.push(`<span class="warn">${t.restore_blocked}</span>`);
-      else if (load.attempts) meta.push(`<span class="warn">${fmt(t.attempts, { n: load.attempts })}</span>`);
+      else if (load.attempts) meta.push(`<span class="warn">${fmt(t.attempts, { n: escapeHtml(load.attempts) })}</span>`);
       return `
         <div class="load-row">
           <ha-icon class="load-icon" icon="mdi:power-plug-off"></ha-icon>
@@ -265,7 +266,7 @@ class AvoidBlackoutCard extends HTMLElement {
     if (restore.eta) {
       when = `${t.restore_in} <b class="eta" data-eta="${escapeHtml(restore.eta)}"></b>`;
     } else if (restore.waiting_for_headroom) {
-      when = fmt(t.restore_waiting, { w: restore.needed_power });
+      when = fmt(t.restore_waiting, { w: escapeHtml(restore.needed_power) });
     } else {
       when = t.restore_soon;
     }
