@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="logo.png" alt="Logo di AvoidBlackout" width="120"/>
+<img src="logo.png" alt="Logo di AvoidBlackout" width="440"/>
 
 # AvoidBlackout ⚡
 

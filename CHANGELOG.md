@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- New logo and icon.
+
 ---
 
 ## [1.7.0] - 2027-01-02
