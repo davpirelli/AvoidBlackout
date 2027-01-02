@@ -253,7 +253,7 @@ All services accept an optional `entry_id`; by default they apply to every Avoid
 
 ## 📄 Changelog
 
-**v1.1.3** — Fixed "Custom element doesn't exist" error on startup by adding `frontend` and `http` dependencies.
+**v1.7.0** — Sidebar panel with overload log, statistics, drag & drop priority and visual thresholds; smart speakers; custom notification texts.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full version history.
 

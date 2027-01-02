@@ -13,33 +13,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.7.0] - 2027-01-02
 
-### Added
-- **Statistics** tab in the panel: overloads, time over the threshold, loads turned off, possible blackouts, most frequent causes, most shed loads and a day × hour map. Click a cause to see its overloads in the log.
-- **Thresholds** tab in the panel: consumption over the last 24 hours with a draggable threshold, debounce slider, and an estimate of how many times AvoidBlackout would have stepped in with the current and the new values.
-- **Smart speakers** (Configure → Smart speakers): media players or notify entities that read short sentences. Home Assistant text-to-speech or Alexa Media Player is used as needed.
-- **Custom notification texts** (Configure → Notification texts), separate for speakers and other channels, with placeholders checked when saving.
-
-### Changed
-- Minimum Home Assistant version raised to 2024.12.0 (the integration already used newer APIs).
-- The log keeps 300 overloads instead of 100; the power curve is kept for the 100 most recent.
-
----
-
-## [1.5.0] - 2027-01-02
+Find out what caused an overload, tune the threshold on your real consumption, and get short announcements on smart speakers. Includes everything from the 1.5.0 beta, which had no stable release.
 
 ### Added
-- **Overload log**: every overload is recorded with its probable cause, the devices that were on and their power, unidentified consumption, loads turned off (or that failed to turn off) and the power curve. The last 100 are kept.
-- **Possible blackout detection**: if Home Assistant goes down suddenly during an overload, the log says so after the restart.
-- **Sidebar panel** with the filterable log and drag & drop shedding priority (live power, "manual restore only"). Only administrators can make changes.
-- **Devices to observe** (optional): devices that are never turned off but are considered when looking for the cause.
-- Probable cause in shedding notifications and in the `load_shed` / `overload_ended` events (`cause`, `cause_entity_id`, `cause_power`).
-- `last_overload` attribute on the status sensor, shown in the card with a link to the log.
+
+**AvoidBlackout panel in the sidebar**
+- **Log**: every overload with its probable cause, the devices that were on and their power, what was turned off (or failed to turn off) and the power curve. Filter by period, cause and outcome. Keeps the last 300 overloads, with the power curve for the 100 most recent.
+- **Possible blackout**: if Home Assistant goes down suddenly during an overload, the log says so after the restart.
+- **Statistics**: number of overloads, time over the threshold, most frequent causes, most shed loads and a day × hour map. Click a cause to see its overloads.
+- **Priority**: drag devices to change the shedding order, with live power and the "manual restore only" option.
+- **Thresholds**: drag the threshold over the last 24 hours of consumption and see how many times AvoidBlackout would have stepped in.
+- Everyone can view the panel, only administrators can change settings.
+
+**Notifications**
+- **Smart speakers** (Configure → Smart speakers): media players or notify entities that read short sentences.
+- **Custom texts** (Configure → Notification texts): one per event, separate for speakers and other channels, with placeholders such as `{name}` and `{cause}`.
+- Shedding notifications include the probable cause.
+
+**Configuration, card and automations**
+- **Devices to observe** (Configure → General): devices that are never turned off but are considered when looking for the cause, e.g. the oven.
+- The card shows the last overload and its cause, with a link to the log.
+- `cause`, `cause_entity_id` and `cause_power` in the `load_shed` and `overload_ended` events; `last_overload` attribute on the status sensor.
 
 ### Changed
-- Reordering managed devices applies live, without reloading the integration.
+- **Home Assistant 2024.12.0 or later is required** (the integration already used newer APIs).
+- Changing the order of managed devices no longer reloads the integration.
 
 ### Fixed
-- Device power sensors in kW are converted to W. Previously such loads were considered idle and never shed.
+- Devices whose power sensor reports kW were considered idle and never shed. They may start being shed after this update.
 - Missing icons on the status sensor and on the card's "Automatic restore disabled" line.
 
 ---
