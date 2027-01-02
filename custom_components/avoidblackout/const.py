@@ -9,6 +9,8 @@ CONF_MAX_THRESHOLD = "max_threshold"
 CONF_DEBOUNCE_TIME = "debounce_time"
 CONF_MANAGED_ENTITIES = "managed_entities"
 CONF_TEST_MODE = "test_mode"
+# Dispositivi non sganciabili ma osservati per capire la causa dei sovraccarichi
+CONF_OBSERVED_ENTITIES = "observed_entities"
 
 # Ripristino automatico
 CONF_RESTORE_MODE = "restore_mode"
@@ -102,6 +104,26 @@ RESTORE_BACKOFF_BASE = 300  # secondi, raddoppia a ogni tentativo fallito
 STORAGE_VERSION = 1
 STORAGE_KEY = "avoidblackout.{}"
 
+# Registro dei sovraccarichi
+LOG_STORAGE_KEY = "avoidblackout.{}.overload_log"
+LOG_MAX_EPISODES = 100
+LOG_MAX_SAMPLES = 240  # punti del grafico per episodio
+LOG_CAUSE_WINDOW = 180  # secondi prima del superamento in cui cercare la causa
+LOG_ANALYSIS_TIME = 120  # secondi dopo il superamento in cui la causa può cambiare
+LOG_BUFFER_TIME = 600  # secondi di storico tenuti in memoria
+LOG_MERGE_WINDOW = 30  # secondi: un nuovo superamento entro questo tempo è lo stesso episodio
+LOG_TAIL_TIME = 30  # secondi di grafico dopo il rientro
+LOG_SAVE_INTERVAL = 5  # secondi tra i salvataggi durante un sovraccarico
+LOG_MIN_RISE = 50  # Watt: aumenti inferiori sono ignorati
+
+OUTCOME_OPEN = "open"
+OUTCOME_RESOLVED = "resolved"
+OUTCOME_STOPPED = "stopped"  # HA o integrazione fermati regolarmente
+OUTCOME_INTERRUPTED = "interrupted"  # spegnimento improvviso: possibile blackout
+
+ACTION_SHED = "shed"
+ACTION_SHED_FAILED = "shed_failed"
+
 # Service names
 SERVICE_SIMULATE_OVERLOAD = "simulate_overload"
 SERVICE_RESET_HISTORY = "reset_history"
@@ -130,6 +152,9 @@ DEBOUNCE_STEP = 1  # secondi
 
 # Domini dei dispositivi gestibili
 MANAGED_DOMAINS = ["switch", "light"]
+# Domini osservabili (oltre ai sensori di potenza)
+OBSERVED_DOMAINS = ["switch", "light", "climate", "water_heater", "fan", "humidifier"]
+OFF_STATES = ("off", "unknown", "unavailable")
 
 # Nome del device virtuale
 DEVICE_NAME = "AvoidBlackout PowerManager"

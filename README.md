@@ -32,6 +32,7 @@ Protect your home from circuit breaker trips — automatically.
 
 - **Active Protection** — Monitors power sensors and steps in before the breaker trips.
 - **Priority Management** — You decide the order in which devices are turned off.
+- **Overload Log** — See what was on, what caused each overload and what was turned off, in a dedicated sidebar panel.
 - **Smart Debounce** — Prevents false shutdowns caused by momentary power spikes.
 - **Automatic Restore** — Shed loads are turned back on automatically, either after a fixed time or *smartly* when there is enough headroom. Built-in anti-flapping protection.
 - **Notifications** — Direct notifications (Companion app, any `notify` entity or service, Home Assistant notification) telling you exactly which loads were shed or restored.
@@ -63,6 +64,7 @@ After installation, add the integration from **Settings → Devices & Services**
 3. **Threshold** — Set your contracted power limit (e.g. `3300` for a 3 kW contract).
 4. **Debounce** — Seconds to wait before acting after the threshold is exceeded.
 5. **Priority Order** — Select which devices to manage and in what order they will be turned off.
+   Optionally pick **Devices to observe**: devices that are never turned off (oven, hob…) but can cause an overload.
 6. **Automatic Restore** — Choose how shed loads come back (see below).
 7. **Notifications** — Choose where to send notifications (optional).
 
@@ -93,6 +95,17 @@ The load power is read from a power sensor on the **same device** as the switch 
 
 Turning a shed load back on yourself removes it from the list: AvoidBlackout will not touch it again until the next overload.
 
+### 📋 Panel and overload log
+
+The **AvoidBlackout** panel in the sidebar has two tabs:
+
+- **Log** — one entry per overload: probable cause, devices that were on with their power, loads turned off, power curve. Filter by period, cause and outcome.
+- **Priority** — drag devices to change the shedding order and mark the ones to restore manually. Administrators only.
+
+The **probable cause** is the last increase in consumption without which you would have stayed below the threshold. Names and watts are precise for devices with a power sensor; a device without one gets an estimate, and anything else is reported as an *unmonitored device*. Add your large consumers to **Devices to observe** (Configure → General) for better results.
+
+If Home Assistant goes down suddenly during an overload, the entry is marked **Possible blackout** after the restart. If the breaker trips before the power sensor reports the peak, there is nothing to record.
+
 ### 🔔 Notifications
 
 From **Configure → Notifications** you can pick any combination of:
@@ -102,7 +115,7 @@ From **Configure → Notifications** you can pick any combination of:
 - a **Home Assistant notification** (persistent, updated in place and dismissed once every load is restored),
 - whether to also notify on **restore**.
 
-Example message: *"Turned off Oven (1800 W). Consumption 3650 W, threshold 3300 W. Shed loads: Dryer, Oven."*
+Example message: *"Turned off Oven (1800 W). Consumption 3650 W, threshold 3300 W. Probable cause: Hob (+1500 W). Shed loads: Dryer, Oven."*
 
 ---
 
@@ -120,7 +133,7 @@ All entities belong to the **AvoidBlackout PowerManager** device.
 | `number.avoidblackout_max_threshold` | Maximum power threshold (W), changeable live. |
 | `number.avoidblackout_debounce_time` | Debounce time (s), changeable live. |
 
-**Status sensor attributes:** `total_power`, `threshold`, `is_over_threshold`, `shutdown_entities`, `shed_loads`, `restore` (next load, ETA or required headroom), `managed_entities_count`, `test_mode`, `stale_sensors`, `entry_id`.
+**Status sensor attributes:** `total_power`, `threshold`, `is_over_threshold`, `shutdown_entities`, `shed_loads`, `restore` (next load, ETA or required headroom), `managed_entities_count`, `test_mode`, `last_overload`, `stale_sensors`, `entry_id`.
 
 ---
 
@@ -151,7 +164,7 @@ actions:
 | `avoidblackout_restore_blocked` | Automatic restore suspended for a load |
 | `powermanager_load_shedding` | Legacy event, kept for compatibility |
 
-Event data: `entity_id`, `name`, `power`, `total_power` (`total_before` on shedding: consumption that caused it), `threshold`, `shed_loads`, `shed_entities`, `attempts`, `test_mode`, `entry_id`, `device_id`.
+Event data: `entity_id`, `name`, `power`, `total_power` (`total_before` on shedding: consumption that caused it), `threshold`, `shed_loads`, `shed_entities`, `attempts`, `cause` / `cause_entity_id` / `cause_power` (on `load_shed` and `overload_ended`), `test_mode`, `entry_id`, `device_id`.
 
 ### Logbook
 

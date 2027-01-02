@@ -11,6 +11,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.0] - 2027-01-02
+
+### Added
+- **Overload log**: every overload is recorded with its probable cause, the devices that were on and their power, unidentified consumption, loads turned off (or that failed to turn off) and the power curve. The last 100 are kept.
+- **Possible blackout detection**: if Home Assistant goes down suddenly during an overload, the log says so after the restart.
+- **Sidebar panel** with the filterable log and drag & drop shedding priority (live power, "manual restore only"). Only administrators can make changes.
+- **Devices to observe** (optional): devices that are never turned off but are considered when looking for the cause.
+- Probable cause in shedding notifications and in the `load_shed` / `overload_ended` events (`cause`, `cause_entity_id`, `cause_power`).
+- `last_overload` attribute on the status sensor, shown in the card with a link to the log.
+
+### Changed
+- Reordering managed devices applies live, without reloading the integration.
+
+### Fixed
+- Device power sensors in kW are converted to W. Previously such loads were considered idle and never shed.
+- Missing icons on the status sensor and on the card's "Automatic restore disabled" line.
+
+---
+
 ## [1.4.1] - 2026-12-28
 
 ### Changed

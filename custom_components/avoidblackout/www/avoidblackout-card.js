@@ -23,6 +23,12 @@ const TRANSLATIONS = {
     ago_s: "{n}s fa",
     ago_m: "{n} min fa",
     ago_h: "{n} h fa",
+    ago_d: "{n} g fa",
+    last_overload: "Ultimo sovraccarico",
+    current_overload: "Sovraccarico in corso",
+    possible_blackout: "Possibile blackout",
+    cause_unidentified: "dispositivo non monitorato",
+    cause_unknown: "causa non determinata",
     test_mode: "MODALITÀ TEST",
     mode_timed: "a tempo",
     mode_smart: "intelligente",
@@ -53,6 +59,12 @@ const TRANSLATIONS = {
     ago_s: "{n}s ago",
     ago_m: "{n} min ago",
     ago_h: "{n} h ago",
+    ago_d: "{n} d ago",
+    last_overload: "Last overload",
+    current_overload: "Overload in progress",
+    possible_blackout: "Possible blackout",
+    cause_unidentified: "unmonitored device",
+    cause_unknown: "cause not determined",
     test_mode: "TEST MODE",
     mode_timed: "timed",
     mode_smart: "smart",
@@ -135,6 +147,9 @@ class AvoidBlackoutCard extends HTMLElement {
         avoidblackout-card .restore-info { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 0.85em; color: var(--secondary-text-color); }
         avoidblackout-card .restore-info ha-icon { --mdc-icon-size: 16px; }
         avoidblackout-card .restore-info b { color: var(--primary-text-color); font-weight: 500; }
+
+        avoidblackout-card .last-overload { width: 100%; background: none; border: none; padding: 0; font: inherit; font-size: 0.85em; text-align: left; cursor: pointer; }
+        avoidblackout-card .last-overload:hover b { text-decoration: underline; }
 
         avoidblackout-card .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
         avoidblackout-card button.ab-btn { display: inline-flex; align-items: center; gap: 4px; border: none; cursor: pointer; font: inherit; font-size: 0.85em; font-weight: 500;
@@ -244,14 +259,28 @@ class AvoidBlackoutCard extends HTMLElement {
           </button>
         </div>
       ` : ""}
+      ${this._lastOverloadLine(attr.last_overload)}
     `;
     this._updateTimes();
+  }
+
+  /** Ultimo sovraccarico e causa probabile; apre il registro nel pannello. */
+  _lastOverloadLine(episode) {
+    if (!episode) return "";
+    const t = this._t;
+    const label = { open: t.current_overload, interrupted: t.possible_blackout }[episode.outcome] || t.last_overload;
+    const cause = episode.cause ? episode.cause.name || t.cause_unidentified : t.cause_unknown;
+    return `
+      <button class="restore-info last-overload" data-action="open-log">
+        <ha-icon icon="mdi:flash-alert"></ha-icon>
+        <span>${label} <span class="ago" data-since="${escapeHtml(episode.started_at)}"></span>: <b>${escapeHtml(cause)}</b></span>
+      </button>`;
   }
 
   _restoreLine(restore) {
     const t = this._t;
     if (!restore || restore.mode === "off") {
-      return `<div class="restore-info"><ha-icon icon="mdi:restore-off"></ha-icon>${t.restore_off}</div>`;
+      return `<div class="restore-info"><ha-icon icon="mdi:timer-off-outline"></ha-icon>${t.restore_off}</div>`;
     }
     if (!restore.next_entity) {
       if (!restore.manual_only?.length) return "";
@@ -285,7 +314,8 @@ class AvoidBlackoutCard extends HTMLElement {
       const s = Math.max(0, Math.round((now - Date.parse(el.dataset.since)) / 1000));
       el.textContent = s < 60 ? fmt(t.ago_s, { n: s })
         : s < 3600 ? fmt(t.ago_m, { n: Math.floor(s / 60) })
-        : fmt(t.ago_h, { n: Math.floor(s / 3600) });
+        : s < 172800 ? fmt(t.ago_h, { n: Math.floor(s / 3600) })
+        : fmt(t.ago_d, { n: Math.floor(s / 86400) });
     });
     this.content.querySelectorAll(".eta").forEach((el) => {
       const s = Math.round((Date.parse(el.dataset.eta) - now) / 1000);
@@ -303,6 +333,10 @@ class AvoidBlackoutCard extends HTMLElement {
     if (stateObj?.attributes?.entry_id) data.entry_id = stateObj.attributes.entry_id;
 
     switch (btn.dataset.action) {
+      case "open-log":
+        history.pushState(null, "", "/avoidblackout");
+        window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+        break;
       case "restore-one":
         this._hass.callService("avoidblackout", "restore_loads", { ...data, entity_id: [btn.dataset.entity] });
         break;

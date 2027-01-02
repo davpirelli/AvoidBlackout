@@ -27,7 +27,11 @@
                 "title": "Managed devices",
                 "description": "Select the devices to turn off, in priority order (the first one is turned off first).",
                 "data": {
-                    "managed_entities": "Devices in priority order"
+                    "managed_entities": "Devices in priority order",
+                    "observed_entities": "Devices to observe"
+                },
+                "data_description": {
+                    "observed_entities": "Optional. Devices AvoidBlackout never turns off (e.g. oven, hob) but that can cause an overload: they appear in the log with their consumption. You can also pick a power sensor directly."
                 }
             },
             "restore": {
@@ -103,7 +107,11 @@
                     "max_threshold": "Maximum threshold (W)",
                     "debounce_time": "Debounce time (s)",
                     "managed_entities": "Managed devices",
-                    "test_mode": "Test mode"
+                    "test_mode": "Test mode",
+                    "observed_entities": "Devices to observe"
+                },
+                "data_description": {
+                    "observed_entities": "Optional. Devices AvoidBlackout never turns off (e.g. oven, hob) but that can cause an overload: they appear in the log with their consumption. You can also pick a power sensor directly."
                 }
             },
             "restore": {

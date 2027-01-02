@@ -46,7 +46,7 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 @pytest.fixture(autouse=True)
 def skip_frontend(hass: HomeAssistant):
     """La card non si testa qui: evita di caricare frontend/http/lovelace."""
-    hass.config.components.update({"frontend", "http", "lovelace"})
+    hass.config.components.update({"frontend", "http", "lovelace", "websocket_api"})
 
     async def _noop(_hass):
         return None

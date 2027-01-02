@@ -32,6 +32,8 @@ MESSAGES = {
         "shed_title": "⚡ AvoidBlackout: carico sganciato",
         "shed": "Sganciato {name} ({power} W). Consumo {total} W, soglia {threshold} W.",
         "shed_list": "Carichi sganciati: {names}.",
+        "cause": "Causa probabile: {name}{rise}.",
+        "cause_unknown": "un dispositivo non monitorato",
         "manual_only": "Non verrà riacceso automaticamente.",
         "restored_title": "🔌 AvoidBlackout: carico ripristinato",
         "restored_auto": "Riacceso automaticamente {name}. Consumo ora {total} W.",
@@ -50,6 +52,8 @@ MESSAGES = {
         "shed_title": "⚡ AvoidBlackout: load shed",
         "shed": "Turned off {name} ({power} W). Consumption {total} W, threshold {threshold} W.",
         "shed_list": "Shed loads: {names}.",
+        "cause": "Probable cause: {name}{rise}.",
+        "cause_unknown": "an unmonitored device",
         "manual_only": "It will not be turned back on automatically.",
         "restored_title": "🔌 AvoidBlackout: load restored",
         "restored_auto": "Automatically turned {name} back on. Consumption now {total} W.",
@@ -100,6 +104,7 @@ class Notifier:
         shed_names: list[str],
         test_mode: bool,
         manual_only: bool = False,
+        cause: dict[str, Any] | None = None,
     ) -> None:
         t = self._t
         msg = t["shed"].format(
@@ -108,6 +113,12 @@ class Notifier:
             total=self._fmt_power(total),
             threshold=threshold,
         )
+        if cause:
+            rise = cause["rise"]
+            msg += " " + t["cause"].format(
+                name=cause["name"] or t["cause_unknown"],
+                rise=f" (+{rise} W)" if rise is not None else "",
+            )
         if manual_only:
             msg += " " + t["manual_only"]
         if len(shed_names) > 1:

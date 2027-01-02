@@ -27,7 +27,11 @@
                 "title": "Dispositivi da gestire",
                 "description": "Seleziona i dispositivi da spegnere in ordine di priorità (il primo della lista viene spento per primo).",
                 "data": {
-                    "managed_entities": "Dispositivi in ordine di priorità"
+                    "managed_entities": "Dispositivi in ordine di priorità",
+                    "observed_entities": "Dispositivi da osservare"
+                },
+                "data_description": {
+                    "observed_entities": "Facoltativo. Dispositivi che AvoidBlackout non spegne mai (es. forno, piano cottura) ma che possono causare un sovraccarico: compaiono nel registro con il loro consumo. Puoi scegliere anche direttamente un sensore di potenza."
                 }
             },
             "restore": {
@@ -103,7 +107,11 @@
                     "max_threshold": "Soglia massima (W)",
                     "debounce_time": "Tempo di debounce (s)",
                     "managed_entities": "Dispositivi gestiti",
-                    "test_mode": "Modalità Test"
+                    "test_mode": "Modalità Test",
+                    "observed_entities": "Dispositivi da osservare"
+                },
+                "data_description": {
+                    "observed_entities": "Facoltativo. Dispositivi che AvoidBlackout non spegne mai (es. forno, piano cottura) ma che possono causare un sovraccarico: compaiono nel registro con il loro consumo. Puoi scegliere anche direttamente un sensore di potenza."
                 }
             },
             "restore": {

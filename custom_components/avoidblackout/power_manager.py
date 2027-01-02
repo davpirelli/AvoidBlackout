@@ -9,7 +9,6 @@ import logging
 from typing import Any, Callable
 
 from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_call_later,
@@ -20,6 +19,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    ACTION_SHED,
+    ACTION_SHED_FAILED,
     CONF_DEBOUNCE_TIME,
     CONF_MANAGED_ENTITIES,
     CONF_MANUAL_RESTORE_ONLY,
@@ -49,7 +50,6 @@ from .const import (
     EVENT_TYPE_TO_BUS,
     FLAP_WINDOW,
     POWER_DROP_MEASURE_DELAY,
-    POWER_UNIT_OF_MEASUREMENT,
     RESTORE_BACKOFF_BASE,
     RESTORE_MIN_GAP,
     RESTORE_MODE_OFF,
@@ -65,6 +65,8 @@ from .const import (
 )
 from .coordinator import PowerCoordinator
 from .notifier import Notifier
+from .overload_log import OverloadLog
+from .power_sensors import find_power_sensor, state_to_watts
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -137,6 +139,7 @@ class PowerManager:
         hass: HomeAssistant,
         coordinator: PowerCoordinator,
         notifier: Notifier,
+        log: OverloadLog,
         entry_id: str,
         device_id: str | None,
         config: dict[str, Any],
@@ -144,6 +147,7 @@ class PowerManager:
         self.hass = hass
         self.coordinator = coordinator
         self.notifier = notifier
+        self.log = log
         self.entry_id = entry_id
         self.device_id = device_id
 
@@ -179,6 +183,9 @@ class PowerManager:
     def apply_config(self, config: dict[str, Any], notify: bool = True) -> None:
         """Applica a caldo i parametri che non richiedono un reload."""
         self._threshold = int(config[CONF_MAX_THRESHOLD])
+        # Solo riordino: l'aggiunta o rimozione di dispositivi passa da un reload
+        if set(config[CONF_MANAGED_ENTITIES]) == set(self._managed_entities):
+            self._managed_entities = list(config[CONF_MANAGED_ENTITIES])
         self._debounce_time = int(config.get(CONF_DEBOUNCE_TIME, DEFAULT_DEBOUNCE))
         new_mode = config.get(CONF_RESTORE_MODE, DEFAULT_RESTORE_MODE_LEGACY)
         if getattr(self, "_restore_mode", new_mode) != new_mode:
@@ -236,6 +243,7 @@ class PowerManager:
         await self._async_load_storage()
 
         self._unsubs.append(self.coordinator.async_add_listener(self._handle_power_update))
+        self._unsubs.append(self.log.async_add_listener(self._notify_listeners))
         self._unsubs.append(
             async_track_state_change_event(
                 self.hass, self._managed_entities, self._handle_entity_state_change
@@ -327,6 +335,7 @@ class PowerManager:
                 _LOGGER.info(
                     "Soglia superata (%.1fW > %dW)", data["total_power"], self._threshold
                 )
+                self.log.overload_started(self._threshold)
                 self._fire(EVENT_TYPE_OVERLOAD_STARTED, {})
             if self._state == STATE_MONITORING:
                 self._start_debounce()
@@ -412,7 +421,9 @@ class PowerManager:
         if self._overload_active and not data.get("is_over_threshold"):
             self._overload_active = False
             _LOGGER.info("Sovraccarico terminato (%.1fW)", data.get("total_power", 0))
-            self._fire(EVENT_TYPE_OVERLOAD_ENDED, {})
+            cause = self._cause_event_data()
+            self.log.overload_ended()
+            self._fire(EVENT_TYPE_OVERLOAD_ENDED, cause)
 
     def _select_target(self) -> tuple[int, str, float | None] | None:
         """Primo carico in ordine di priorità acceso, non già sganciato e in uso."""
@@ -445,12 +456,16 @@ class PowerManager:
                 total_power,
                 self._threshold,
             )
+            self.log.no_load_available()
             self._to_monitoring()
             return
 
         index, entity_id, power = target
         self._current_priority_index = index
         name = self._friendly_name(entity_id)
+        # Letta prima dello spegnimento, che può già far rientrare il consumo
+        cause = self.log.current_cause
+        cause_data = self._cause_event_data()
 
         if self._test_mode:
             _LOGGER.info("TEST MODE: simulo lo sgancio di %s (priorità %d)", entity_id, index)
@@ -460,6 +475,7 @@ class PowerManager:
                 await self._async_switch(entity_id, "turn_off")
             except Exception as err:  # noqa: BLE001
                 _LOGGER.error("Errore durante lo spegnimento di %s: %s", entity_id, err)
+                self.log.add_action(ACTION_SHED_FAILED, entity_id, name, power, str(err))
                 self._fire_legacy_event(entity_id, total_power, error=str(err))
                 self._after_shed()
                 return
@@ -492,6 +508,7 @@ class PowerManager:
 
         self._shed.append(load)
         self._save()
+        self.log.add_action(ACTION_SHED, entity_id, name, power)
         if power is None:
             self._call_later(
                 POWER_DROP_MEASURE_DELAY,
@@ -500,7 +517,7 @@ class PowerManager:
 
         self._fire(
             EVENT_TYPE_LOAD_SHED,
-            self._load_event_data(load) | {"total_before": total_power},
+            self._load_event_data(load) | {"total_before": total_power} | cause_data,
         )
         self._fire_legacy_event(entity_id, total_power)
         self.hass.async_create_task(
@@ -512,6 +529,7 @@ class PowerManager:
                 self._shed_names(),
                 self._test_mode,
                 manual_only=self.is_manual_only(entity_id),
+                cause=cause,
             )
         )
         if load.blocked:
@@ -764,6 +782,15 @@ class PowerManager:
     def _shed_names(self) -> list[str]:
         return [load.name for load in self._shed]
 
+    def _cause_event_data(self) -> dict[str, Any]:
+        """Causa probabile del sovraccarico in corso, per gli eventi."""
+        cause = self.log.current_cause or {}
+        return {
+            "cause": cause.get("name"),
+            "cause_entity_id": cause.get("entity_id"),
+            "cause_power": cause.get("rise"),
+        }
+
     def _load_event_data(self, load: ShedLoad) -> dict[str, Any]:
         return {
             "entity_id": load.entity_id,
@@ -814,26 +841,10 @@ class PowerManager:
 
     def _discover_device_power_sensors(self) -> None:
         """Per ogni carico gestito cerca un sensore di potenza nello stesso device."""
-        registry = er.async_get(self.hass)
         self._device_power_sensors = {}
 
         for switch_entity_id in self._managed_entities:
-            switch_entry = registry.async_get(switch_entity_id)
-            if switch_entry is None or switch_entry.device_id is None:
-                continue
-
-            power_sensor_id = None
-            for entry in er.async_entries_for_device(registry, switch_entry.device_id):
-                if entry.domain != "sensor":
-                    continue
-                if entry.device_class == "power" or entry.original_device_class == "power":
-                    power_sensor_id = entry.entity_id
-                    break
-                state = self.hass.states.get(entry.entity_id)
-                if state and state.attributes.get("unit_of_measurement") == POWER_UNIT_OF_MEASUREMENT:
-                    power_sensor_id = entry.entity_id
-                    break
-
+            power_sensor_id = find_power_sensor(self.hass, switch_entity_id)
             if power_sensor_id:
                 self._device_power_sensors[switch_entity_id] = power_sensor_id
                 _LOGGER.info("Discovery: %s -> sensore potenza %s", switch_entity_id, power_sensor_id)
@@ -848,13 +859,7 @@ class PowerManager:
         sensor_id = self._device_power_sensors.get(switch_entity_id)
         if sensor_id is None:
             return None
-        state = self.hass.states.get(sensor_id)
-        if state is None or state.state in ("unknown", "unavailable"):
-            return None
-        try:
-            return float(state.state)
-        except (ValueError, TypeError):
-            return None
+        return state_to_watts(self.hass.states.get(sensor_id))
 
     # ─── Stato per sensori e card ────────────────────────────────────────────
 

@@ -3,5 +3,9 @@
 # Run:   docker run --rm -v "$PWD":/app avoidblackout-tests
 FROM python:3.14-slim
 RUN pip install --no-cache-dir --root-user-action=ignore pytest-homeassistant-custom-component
+# habluetooth non è vincolato dal pacchetto di test: senza i constraint di Home Assistant
+# pip ne installa una versione incompatibile e falliscono tutte le fixture.
+RUN pip install --no-cache-dir --root-user-action=ignore habluetooth bluetooth-auto-recovery \
+    -c "$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
 WORKDIR /app
-CMD ["python", "-m", "pytest", "-q", "tests"]
+CMD ["python", "-m", "pytest", "-q", "-n", "4", "tests"]

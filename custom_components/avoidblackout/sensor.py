@@ -58,7 +58,7 @@ class AvoidBlackoutStatusSensor(_ManagerSensor):
     """Stato del PowerManager (monitoring / waiting / shedding)."""
 
     _attr_translation_key = "avoidblackout_status"
-    _attr_icon = "mdi:shield-flash"
+    _attr_icon = "mdi:home-lightning-bolt"
     _attr_device_class = "enum"
     _attr_options = [STATE_MONITORING, STATE_WAITING, STATE_SHEDDING]
 
@@ -83,6 +83,7 @@ class AvoidBlackoutStatusSensor(_ManagerSensor):
             "restore": status["restore"],
             "managed_entities_count": status["managed_entities_count"],
             "test_mode": status["test_mode"],
+            "last_overload": self.manager.log.last_summary(),
             "stale_sensors": data.get("stale_sensors", []),
             "entry_id": self._entry.entry_id,
         }

@@ -20,6 +20,7 @@ from .const import (
     CONF_NOTIFY_ON_RESTORE,
     CONF_NOTIFY_PERSISTENT,
     CONF_NOTIFY_SERVICES,
+    CONF_OBSERVED_ENTITIES,
     CONF_POWER_SENSORS,
     CONF_RESTORE_DELAY,
     CONF_RESTORE_MARGIN,
@@ -50,6 +51,7 @@ from .const import (
     MAX_THRESHOLD,
     MIN_DEBOUNCE,
     MIN_THRESHOLD,
+    OBSERVED_DOMAINS,
     POWER_UNIT_OF_MEASUREMENT,
     RESTORE_MODES,
     THRESHOLD_STEP,
@@ -83,6 +85,27 @@ def _devices_selector() -> selector.EntitySelector:
     return selector.EntitySelector(
         selector.EntitySelectorConfig(domain=MANAGED_DOMAINS, multiple=True)
     )
+
+
+def _observed_field(cfg: dict[str, Any]) -> dict[vol.Optional, selector.EntitySelector]:
+    """Campo "dispositivi da osservare".
+
+    Usa suggested_value e non default: con default non si potrebbe svuotare l'elenco.
+    """
+    return {
+        vol.Optional(
+            CONF_OBSERVED_ENTITIES,
+            description={"suggested_value": list(cfg.get(CONF_OBSERVED_ENTITIES) or [])},
+        ): selector.EntitySelector(
+            selector.EntitySelectorConfig(
+                filter=[
+                    {"domain": "sensor", "device_class": "power"},
+                    {"domain": OBSERVED_DOMAINS},
+                ],
+                multiple=True,
+            )
+        )
+    }
 
 
 def _restore_schema(
@@ -287,12 +310,20 @@ class AvoidBlackoutConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             devices = user_input.get(CONF_MANAGED_ENTITIES, [])
             if devices:
                 self._config_data[CONF_MANAGED_ENTITIES] = devices
+                self._config_data[CONF_OBSERVED_ENTITIES] = user_input.get(
+                    CONF_OBSERVED_ENTITIES, []
+                )
                 return await self.async_step_restore()
             errors["base"] = ERROR_NO_DEVICES_SELECTED
 
         return self.async_show_form(
             step_id="devices",
-            data_schema=vol.Schema({vol.Required(CONF_MANAGED_ENTITIES): _devices_selector()}),
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_MANAGED_ENTITIES): _devices_selector(),
+                    **_observed_field(user_input or {}),
+                }
+            ),
             errors=errors,
         )
 
@@ -378,6 +409,7 @@ class AvoidBlackoutOptionsFlow(config_entries.OptionsFlow):
             if error is None and not user_input.get(CONF_MANAGED_ENTITIES):
                 error = ERROR_NO_DEVICES_SELECTED
             if error is None:
+                user_input.setdefault(CONF_OBSERVED_ENTITIES, [])
                 user_input[CONF_MAX_THRESHOLD] = int(user_input[CONF_MAX_THRESHOLD])
                 user_input[CONF_DEBOUNCE_TIME] = int(user_input[CONF_DEBOUNCE_TIME])
                 return self._save(user_input)
@@ -396,6 +428,7 @@ class AvoidBlackoutOptionsFlow(config_entries.OptionsFlow):
                 vol.Required(
                     CONF_MANAGED_ENTITIES, default=cfg.get(CONF_MANAGED_ENTITIES, [])
                 ): _devices_selector(),
+                **_observed_field(cfg),
                 vol.Optional(
                     CONF_TEST_MODE, default=cfg.get(CONF_TEST_MODE, DEFAULT_TEST_MODE)
                 ): selector.BooleanSelector(),
