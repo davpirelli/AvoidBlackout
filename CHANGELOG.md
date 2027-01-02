@@ -9,8 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [1.7.1] - 2027-01-02
+
+No functional changes since 1.7.0.
+
+### Added
+- README in Italian.
+
 ### Changed
 - New logo and icon.
+- Installation instructions updated for the Home Assistant Marketplace.
 
 ---
 

@@ -60,7 +60,7 @@ RELOAD_KEYS = {
 }
 
 # Da tenere uguale alla versione nel manifest: forza il refresh della cache browser
-FRONTEND_VERSION = "1.7.0"
+FRONTEND_VERSION = "1.7.1"
 PANEL_URL_PATH = "avoidblackout"
 PANEL_REGISTERED = f"{DOMAIN}_panel_registered"
 
