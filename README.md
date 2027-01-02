@@ -8,7 +8,9 @@
 
 Protect your home from circuit breaker trips — automatically.
 
-[![HACS Badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
+**English** · [Italiano](README.it.md)
+
+[![Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg?style=for-the-badge)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=davpirelli&repository=AvoidBlackout&category=integration)
 ![HA](https://img.shields.io/badge/Home%20Assistant-2024.12+-blue.svg?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge)
 
@@ -45,13 +47,15 @@ Protect your home from circuit breaker trips — automatically.
 
 ---
 
-## 📦 Installation via HACS
+## 📦 Installation
 
-1. Open **HACS** in Home Assistant.
-2. Go to **Integrations** → click the three-dot menu (top right).
-3. Select **Custom Repositories**.
-4. Paste this repository URL and select category `Integration`.
-5. Click **Download** and restart Home Assistant.
+AvoidBlackout is in the Home Assistant **Marketplace**, included since Home Assistant 2026.11.
+
+1. Go to **Settings → Marketplace** and search for **AvoidBlackout**, or [open it directly](https://my.home-assistant.io/redirect/marketplace_repository/?owner=davpirelli&repository=AvoidBlackout&category=integration).
+2. Select **Install**.
+3. Restart Home Assistant if asked.
+
+On earlier versions (2024.12 or later), search for **AvoidBlackout** in **HACS**, select **Download** and restart Home Assistant.
 
 ---
 
