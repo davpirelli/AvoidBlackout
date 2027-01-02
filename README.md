@@ -288,7 +288,7 @@ Contributions are welcome: open an issue or a pull request.
 
 Made with ❤️ for the Home Assistant community.
 
-*If you find this project useful, please leave a ⭐ on GitHub or [buy me a coffee](https://www.buymeacoffee.com) ☕*
+*If you find this project useful, please leave a ⭐ on GitHub or [buy me a coffee](https://buymeacoffee.com/davpirelli) ☕*
 
 </div>
 

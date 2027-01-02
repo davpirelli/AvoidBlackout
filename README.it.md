@@ -223,3 +223,13 @@ Tutte le versioni sono nel [CHANGELOG](CHANGELOG.md) (in inglese).
 - [@MazzMat](https://github.com/MazzMat): sensori non disponibili, correzioni a Modalità Test e configurazione, ambiente di sviluppo e test ([#1](https://github.com/davpirelli/AvoidBlackout/pull/1)); ripristino automatico ([#2](https://github.com/davpirelli/AvoidBlackout/pull/2)); notifiche, trigger dispositivo, nuove entità, registro attività e card ([#3](https://github.com/davpirelli/AvoidBlackout/pull/3))
 
 Vuoi partecipare? Apri una issue o una pull request.
+
+---
+
+<div align="center">
+
+Fatto con ❤️ per la community di Home Assistant.
+
+*Se il progetto ti è utile, lascia una ⭐ su GitHub o [offrimi un caffè](https://buymeacoffee.com/davpirelli) ☕*
+
+</div>
