@@ -706,7 +706,7 @@ class PowerManager:
         )
         self.hass.async_create_task(
             self.notifier.async_load_restored(
-                load.name, total, self._shed_names(), automatic, self._test_mode
+                load.name, total, self._threshold, self._shed_names(), automatic, self._test_mode
             )
         )
         return True

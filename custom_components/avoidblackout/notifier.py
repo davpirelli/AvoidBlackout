@@ -1,28 +1,37 @@
 """Invio notifiche dirette per AvoidBlackout.
 
-Supporta tre canali, tutti opzionali:
+Supporta quattro canali, tutti opzionali:
 - entità `notify.*` (nuovo stile, servizio `notify.send_message`)
 - servizi notify legacy (es. `notify.mobile_app_iphone`, `notify.alexa_media`)
 - notifica persistente nella UI di Home Assistant
+- smart speaker, con frasi brevi adatte alla lettura ad alta voce
 
 Un errore di invio non interrompe mai la logica di protezione.
 """
 from __future__ import annotations
 
 import logging
+from string import Formatter
 from typing import Any
 
 from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
 from .const import (
     CONF_NOTIFY_ENTITIES,
     CONF_NOTIFY_ON_RESTORE,
     CONF_NOTIFY_PERSISTENT,
     CONF_NOTIFY_SERVICES,
+    CONF_SPEAKER_ENTITIES,
+    CONF_SPEAKER_SERVICES,
+    CONF_TTS_ENTITY,
     DEFAULT_NOTIFY_ON_RESTORE,
     DEFAULT_NOTIFY_PERSISTENT,
     DOMAIN,
+    MESSAGE_PLACEHOLDERS,
+    MESSAGE_PREFIX,
+    SPEAKER_MESSAGE_PREFIX,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -46,6 +55,12 @@ MESSAGES = {
             "falliti (il consumo torna sopra soglia). Riaccendilo manualmente quando "
             "c'è margine."
         ),
+        "speaker_shed": "{name} spento, troppi consumi.",
+        "speaker_restored": "{name} riacceso.",
+        "speaker_blocked": "{name} resta spento, riaccendilo a mano.",
+        "speaker_test": "Prova. ",
+        "no_cause": "causa sconosciuta",
+        "none": "nessuno",
         "test": " [TEST]",
     },
     "en": {
@@ -66,9 +81,33 @@ MESSAGES = {
             "(consumption goes back over the threshold). Turn it on manually when "
             "there is headroom."
         ),
+        "speaker_shed": "{name} turned off, consumption is too high.",
+        "speaker_restored": "{name} is back on.",
+        "speaker_blocked": "{name} stays off, turn it on manually.",
+        "speaker_test": "Test. ",
+        "no_cause": "unknown cause",
+        "none": "none",
         "test": " [TEST]",
     },
 }
+
+
+def message_is_valid(event: str, text: str) -> bool:
+    """True se il testo usa solo i segnaposto ammessi, nella forma semplice {nome}."""
+    try:
+        fields = list(Formatter().parse(text))
+    except ValueError:  # parentesi graffe non bilanciate
+        return False
+    return all(
+        name is None or (name in MESSAGE_PLACEHOLDERS[event] and not spec and not conversion)
+        for _, name, spec, conversion in fields
+    )
+
+
+def uses_alexa_media(hass: HomeAssistant, entity_id: str) -> bool:
+    """I media_player di Alexa Media Player non supportano il TTS di Home Assistant."""
+    entry = er.async_get(hass).async_get(entity_id)
+    return entry is not None and entry.platform == "alexa_media"
 
 
 class Notifier:
@@ -85,6 +124,14 @@ class Notifier:
         self._services: list[str] = list(config.get(CONF_NOTIFY_SERVICES) or [])
         self._persistent: bool = config.get(CONF_NOTIFY_PERSISTENT, DEFAULT_NOTIFY_PERSISTENT)
         self._on_restore: bool = config.get(CONF_NOTIFY_ON_RESTORE, DEFAULT_NOTIFY_ON_RESTORE)
+        self._speakers: list[str] = list(config.get(CONF_SPEAKER_ENTITIES) or [])
+        self._speaker_services: list[str] = list(config.get(CONF_SPEAKER_SERVICES) or [])
+        self._tts_entity: str | None = config.get(CONF_TTS_ENTITY)
+        self._custom: dict[str, str] = {
+            prefix + event: (config.get(prefix + event) or "").strip()
+            for prefix in (MESSAGE_PREFIX, SPEAKER_MESSAGE_PREFIX)
+            for event in MESSAGE_PLACEHOLDERS
+        }
 
     @property
     def _t(self) -> dict[str, str]:
@@ -94,6 +141,30 @@ class Notifier:
     @staticmethod
     def _fmt_power(value: float | None) -> str:
         return "?" if value is None else str(int(round(value)))
+
+    def _texts(
+        self, event: str, default: str, values: dict[str, Any], test_mode: bool = False
+    ) -> tuple[str, str]:
+        """Testo per le notifiche e frase per gli speaker, personalizzati o predefiniti."""
+        t = self._t
+
+        def custom(prefix: str) -> str | None:
+            text = self._custom[prefix + event]
+            if not text:
+                return None
+            if not message_is_valid(event, text):
+                _LOGGER.warning("Testo personalizzato non valido, uso il predefinito: %s", text)
+                return None
+            return text.format(**values)
+
+        message = custom(MESSAGE_PREFIX) or default
+        speech = custom(SPEAKER_MESSAGE_PREFIX) or t[f"speaker_{event}"].format(**values)
+        return message, (t["speaker_test"] if test_mode else "") + speech
+
+    def _cause_name(self, cause: dict[str, Any] | None) -> str:
+        if not cause:
+            return self._t["no_cause"]
+        return cause["name"] or self._t["cause_unknown"]
 
     async def async_load_shed(
         self,
@@ -116,7 +187,7 @@ class Notifier:
         if cause:
             rise = cause["rise"]
             msg += " " + t["cause"].format(
-                name=cause["name"] or t["cause_unknown"],
+                name=self._cause_name(cause),
                 rise=f" (+{rise} W)" if rise is not None else "",
             )
         if manual_only:
@@ -124,12 +195,21 @@ class Notifier:
         if len(shed_names) > 1:
             msg += " " + t["shed_list"].format(names=", ".join(shed_names))
         title = t["shed_title"] + (t["test"] if test_mode else "")
-        await self._async_send(title, msg)
+        values = {
+            "name": name,
+            "power": self._fmt_power(power),
+            "total": self._fmt_power(total),
+            "threshold": threshold,
+            "cause": self._cause_name(cause),
+            "shed_loads": ", ".join(shed_names) or t["none"],
+        }
+        await self._async_send(title, *self._texts("shed", msg, values, test_mode))
 
     async def async_load_restored(
         self,
         name: str,
         total: float,
+        threshold: int,
         remaining_names: list[str],
         automatic: bool,
         test_mode: bool,
@@ -144,15 +224,28 @@ class Notifier:
         else:
             msg += " " + t["all_restored"]
         title = t["restored_title"] + (t["test"] if test_mode else "")
-        await self._async_send(title, msg, all_clear=not remaining_names)
+        values = {
+            "name": name,
+            "total": self._fmt_power(total),
+            "threshold": threshold,
+            "shed_loads": ", ".join(remaining_names) or t["none"],
+        }
+        await self._async_send(
+            title,
+            *self._texts("restored", msg, values, test_mode),
+            all_clear=not remaining_names,
+        )
 
     async def async_restore_blocked(self, name: str, attempts: int) -> None:
         t = self._t
+        values = {"name": name, "attempts": attempts}
         await self._async_send(
-            t["blocked_title"], t["blocked"].format(name=name, attempts=attempts)
+            t["blocked_title"], *self._texts("blocked", t["blocked"].format(**values), values)
         )
 
-    async def _async_send(self, title: str, message: str, all_clear: bool = False) -> None:
+    async def _async_send(
+        self, title: str, message: str, speech: str, all_clear: bool = False
+    ) -> None:
         """Invia il messaggio su tutti i canali configurati."""
         if self._entities:
             try:
@@ -188,3 +281,48 @@ class Notifier:
                 persistent_notification.async_create(
                     self.hass, message, title=title, notification_id=self._notification_id
                 )
+
+        # Per ultimi: la sintesi vocale può richiedere qualche secondo
+        await self._async_speak(speech)
+
+    async def _async_speak(self, speech: str) -> None:
+        """Legge la frase sugli speaker, con il metodo adatto a ciascuno."""
+        notify_entities = [e for e in self._speakers if e.startswith("notify.")]
+        players = [e for e in self._speakers if e.startswith("media_player.")]
+        alexa = [e for e in players if uses_alexa_media(self.hass, e)]
+        others = [e for e in players if e not in alexa]
+
+        calls: list[tuple[str, str, dict[str, Any]]] = []
+        if notify_entities:
+            calls.append(
+                ("notify", "send_message", {"entity_id": notify_entities, "message": speech})
+            )
+        if alexa:
+            calls.append(
+                (
+                    "notify",
+                    "alexa_media",
+                    {"target": alexa, "message": speech, "data": {"type": "tts"}},
+                )
+            )
+        if others and self._tts_entity:
+            calls.append(
+                (
+                    "tts",
+                    "speak",
+                    {
+                        "entity_id": self._tts_entity,
+                        "media_player_entity_id": others,
+                        "message": speech,
+                    },
+                )
+            )
+        for service in self._speaker_services:
+            domain, _, name = service.rpartition(".")
+            calls.append((domain or "notify", name, {"message": speech}))
+
+        for domain, name, data in calls:
+            try:
+                await self.hass.services.async_call(domain, name, data, blocking=True)
+            except Exception as err:  # noqa: BLE001 - uno speaker spento non blocca gli altri
+                _LOGGER.warning("Annuncio tramite %s.%s fallito: %s", domain, name, err)

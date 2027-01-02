@@ -29,6 +29,7 @@ from .const import (
     LOG_ANALYSIS_TIME,
     LOG_BUFFER_TIME,
     LOG_CAUSE_WINDOW,
+    LOG_MAX_CHARTS,
     LOG_MAX_EPISODES,
     LOG_MAX_SAMPLES,
     LOG_MERGE_WINDOW,
@@ -354,6 +355,9 @@ class OverloadLog:
             }
             self._episodes.append(self._open)
             del self._episodes[:-LOG_MAX_EPISODES]
+            # I grafici sono la parte più pesante del file
+            for old in self._episodes[:-LOG_MAX_CHARTS]:
+                old["samples"] = []
         self._sample_devices()
         self._analyze()
         self._save_now()

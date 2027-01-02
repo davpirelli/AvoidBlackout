@@ -97,6 +97,8 @@
                     "general": "Generale (sensori, soglia, dispositivi)",
                     "restore": "Ripristino automatico",
                     "notifications": "Notifiche",
+                    "speakers": "Smart speaker",
+                    "messages": "Testi delle notifiche",
                     "reorder": "Riordina la priorità dei dispositivi"
                 }
             },
@@ -152,6 +154,32 @@
                     "notify_on_restore": "Invia una notifica anche quando un carico viene riacceso."
                 }
             },
+            "speakers": {
+                "title": "Smart speaker",
+                "description": "Gli speaker leggono frasi brevi, es. \"Boiler spento, troppi consumi.\". Se uno speaker è già tra i servizi notify in Notifiche, toglilo da lì: altrimenti legge anche il testo lungo.",
+                "data": {
+                    "speaker_entities": "Speaker",
+                    "tts_entity": "Motore vocale",
+                    "speaker_services": "Servizi notify"
+                },
+                "data_description": {
+                    "speaker_entities": "Lettori multimediali (Google, Sonos, Alexa Media Player…) o entità notify che parlano.",
+                    "tts_entity": "Sintesi vocale di Home Assistant. Serve per i lettori multimediali, tranne quelli di Alexa Media Player.",
+                    "speaker_services": "Facoltativo: servizi notify di speaker che non compaiono tra le entità."
+                }
+            },
+            "messages": {
+                "title": "Testi delle notifiche",
+                "description": "Lascia vuoto un campo per usare il testo predefinito. Segnaposto disponibili:\n\n- Spegnimento: {shed_fields}\n- Riaccensione: {restored_fields}\n- Ripristino sospeso: {blocked_fields}",
+                "data": {
+                    "speaker_message_shed": "Speaker: carico spento",
+                    "speaker_message_restored": "Speaker: carico riacceso",
+                    "speaker_message_blocked": "Speaker: ripristino sospeso",
+                    "message_shed": "Notifica: carico spento",
+                    "message_restored": "Notifica: carico riacceso",
+                    "message_blocked": "Notifica: ripristino sospeso"
+                }
+            },
             "reorder": {
                 "title": "Riordina priorità",
                 "description": "Assegna la posizione di priorità a ciascun dispositivo. Il dispositivo in posizione 0 sarà il primo a essere spento.\nHai {count} dispositivi da assegnare."
@@ -166,7 +194,9 @@
             "unknown": "Errore sconosciuto.",
             "invalid_input": "Dati non validi.",
             "duplicate_device": "Dispositivo selezionato più volte. Seleziona ogni dispositivo una sola volta.",
-            "missing_devices": "Tutti i dispositivi devono essere assegnati."
+            "missing_devices": "Tutti i dispositivi devono essere assegnati.",
+            "tts_required": "Scegli un motore vocale: serve per i lettori multimediali selezionati.",
+            "invalid_placeholder": "Segnaposto non valido per questo testo. Usa solo quelli elencati sopra."
         }
     },
     "selector": {

@@ -12,19 +12,36 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 
 from .const import (
+    CONF_DEBOUNCE_TIME,
     CONF_MANAGED_ENTITIES,
     CONF_MANUAL_RESTORE_ONLY,
     CONF_MAX_THRESHOLD,
     CONF_OBSERVED_ENTITIES,
+    CONF_POWER_SENSORS,
+    DEFAULT_DEBOUNCE,
     DOMAIN,
+    MAX_DEBOUNCE,
+    MAX_THRESHOLD,
+    MIN_DEBOUNCE,
+    MIN_THRESHOLD,
 )
+from .power_history import async_get_power_history
 from .power_sensors import find_power_sensor
 
 
 @callback
 def async_register(hass: HomeAssistant) -> None:
     """Registra i comandi (una sola volta per avvio di HA)."""
-    for command in (ws_instances, ws_overview, ws_log_list, ws_log_get, ws_log_clear, ws_set_priority):
+    for command in (
+        ws_instances,
+        ws_overview,
+        ws_log_list,
+        ws_log_get,
+        ws_log_clear,
+        ws_set_priority,
+        ws_history,
+        ws_set_limits,
+    ):
         websocket_api.async_register_command(hass, command)
 
 
@@ -82,6 +99,11 @@ def ws_overview(hass, connection, msg) -> None:
                 "sensor", DOMAIN, f"{entry.entry_id}_avoidblackout_status"
             ),
             "threshold": config[CONF_MAX_THRESHOLD],
+            "debounce": config.get(CONF_DEBOUNCE_TIME, DEFAULT_DEBOUNCE),
+            "limits": {
+                "threshold": [MIN_THRESHOLD, MAX_THRESHOLD],
+                "debounce": [MIN_DEBOUNCE, MAX_DEBOUNCE],
+            },
             "managed": [device(e) for e in config[CONF_MANAGED_ENTITIES]],
             "observed": [device(e) for e in config.get(CONF_OBSERVED_ENTITIES) or []],
         },
@@ -161,6 +183,45 @@ def ws_set_priority(hass, connection, msg) -> None:
             **entry.options,
             CONF_MANAGED_ENTITIES: order,
             CONF_MANUAL_RESTORE_ONLY: msg["manual_restore_only"],
+        },
+    )
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "avoidblackout/history", vol.Required("entry_id"): str}
+)
+@websocket_api.async_response
+async def ws_history(hass, connection, msg) -> None:
+    """Consumo totale delle ultime 24 ore."""
+    if (found := _get_entry(hass, connection, msg)) is None:
+        return
+    entry, _ = found
+    sensors = {**entry.data, **entry.options}[CONF_POWER_SENSORS]
+    connection.send_result(msg["id"], await async_get_power_history(hass, sensors))
+
+
+@callback
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avoidblackout/limits/set",
+        vol.Required("entry_id"): str,
+        vol.Required("threshold"): vol.All(int, vol.Range(min=MIN_THRESHOLD, max=MAX_THRESHOLD)),
+        vol.Required("debounce"): vol.All(int, vol.Range(min=MIN_DEBOUNCE, max=MAX_DEBOUNCE)),
+    }
+)
+def ws_set_limits(hass, connection, msg) -> None:
+    """Salva soglia e debounce, applicati a caldo."""
+    if (found := _get_entry(hass, connection, msg)) is None:
+        return
+    entry, _ = found
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            CONF_MAX_THRESHOLD: msg["threshold"],
+            CONF_DEBOUNCE_TIME: msg["debounce"],
         },
     )
     connection.send_result(msg["id"])

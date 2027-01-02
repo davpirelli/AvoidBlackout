@@ -2,6 +2,7 @@
   "domain": "avoidblackout",
   "name": "AvoidBlackout - PowerManager",
   "after_dependencies": [
+    "recorder",
     "template",
     "input_number",
     "input_boolean",
@@ -22,5 +23,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/davpirelli/AvoidBlackout/issues",
   "requirements": [],
-  "version": "1.5.0-beta.1"
+  "version": "1.7.0-beta.1"
 }

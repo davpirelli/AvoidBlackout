@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.7.0] - 2027-01-02
+
+### Added
+- **Statistics** tab in the panel: overloads, time over the threshold, loads turned off, possible blackouts, most frequent causes, most shed loads and a day × hour map. Click a cause to see its overloads in the log.
+- **Thresholds** tab in the panel: consumption over the last 24 hours with a draggable threshold, debounce slider, and an estimate of how many times AvoidBlackout would have stepped in with the current and the new values.
+- **Smart speakers** (Configure → Smart speakers): media players or notify entities that read short sentences. Home Assistant text-to-speech or Alexa Media Player is used as needed.
+- **Custom notification texts** (Configure → Notification texts), separate for speakers and other channels, with placeholders checked when saving.
+
+### Changed
+- Minimum Home Assistant version raised to 2024.12.0 (the integration already used newer APIs).
+- The log keeps 300 overloads instead of 100; the power curve is kept for the 100 most recent.
+
+---
+
 ## [1.5.0] - 2027-01-02
 
 ### Added

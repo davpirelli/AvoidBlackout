@@ -1,11 +1,45 @@
 /**
- * Pannello AvoidBlackout nella barra laterale: registro dei sovraccarichi e
- * ordine di sgancio dei dispositivi. I dati arrivano dai comandi websocket
+ * Pannello AvoidBlackout nella barra laterale: registro dei sovraccarichi,
+ * statistiche, ordine di sgancio e soglie. I dati arrivano dai comandi websocket
  * avoidblackout/*, i consumi live dagli stati di Home Assistant.
  */
 const TRANSLATIONS = {
   it: {
     tab_log: "Registro",
+    tab_stats: "Statistiche",
+    tab_limits: "Soglie",
+    no_chart: "Il grafico è conservato solo per i 100 sovraccarichi più recenti.",
+    stats_empty: "Nessun sovraccarico nel periodo scelto.",
+    stats_basis: "{n} sovraccarichi dal {date}.",
+    stats_basis_one: "1 sovraccarico, il {date}.",
+    stat_overloads: "Sovraccarichi",
+    stat_time: "Tempo oltre la soglia",
+    stat_sheds: "Spegnimenti",
+    stat_failed: "Spegnimenti falliti",
+    stat_blackouts: "Possibili blackout",
+    stats_causes: "Cosa li causa",
+    stats_sheds: "Cosa viene spento",
+    stats_no_sheds: "Nessuno spegnimento nel periodo.",
+    stats_hours: "Quando succedono",
+    stats_peak_slot: "Fascia più critica: {slot}, {n} su {total}.",
+    stats_day: "Giorno",
+    stats_cell: "{day}, {slot}: {n}",
+    show_in_log: "Mostra nel registro",
+    limits_intro: "Consumo delle ultime 24 ore. Trascina la soglia sul grafico o usa i cursori.",
+    limits_readonly: "Solo un amministratore può modificare le soglie.",
+    limits_no_history: "Nessuno storico disponibile per i sensori di potenza. Puoi comunque modificare i valori.",
+    limits_threshold: "Soglia",
+    limits_debounce: "Attesa prima di intervenire",
+    whatif_title: "Nelle ultime 24 ore",
+    whatif_current: "Con i valori attuali",
+    whatif_new: "Con i nuovi valori",
+    whatif_trips: "{n} interventi",
+    whatif_trips_one: "1 intervento",
+    whatif_trips_none: "nessun intervento",
+    whatif_time: "{s} oltre la soglia",
+    whatif_hint: "Stima sul consumo registrato, che risente già dei carichi spenti in quel periodo.",
+    over_now: "Il consumo attuale ({w} W) supera questa soglia: dopo {s} s inizierà lo spegnimento dei carichi.",
+    limits_saved: "Soglie salvate",
     tab_priority: "Priorità",
     loading: "Caricamento…",
     no_instance: "AvoidBlackout non è attivo. Controlla l'integrazione in Impostazioni → Dispositivi e servizi.",
@@ -71,6 +105,40 @@ const TRANSLATIONS = {
   },
   en: {
     tab_log: "Log",
+    tab_stats: "Statistics",
+    tab_limits: "Thresholds",
+    no_chart: "The chart is kept only for the 100 most recent overloads.",
+    stats_empty: "No overloads in the selected period.",
+    stats_basis: "{n} overloads since {date}.",
+    stats_basis_one: "1 overload, on {date}.",
+    stat_overloads: "Overloads",
+    stat_time: "Time over threshold",
+    stat_sheds: "Loads turned off",
+    stat_failed: "Failed turn-offs",
+    stat_blackouts: "Possible blackouts",
+    stats_causes: "What causes them",
+    stats_sheds: "What gets turned off",
+    stats_no_sheds: "Nothing was turned off in this period.",
+    stats_hours: "When they happen",
+    stats_peak_slot: "Most critical time: {slot}, {n} of {total}.",
+    stats_day: "Day",
+    stats_cell: "{day}, {slot}: {n}",
+    show_in_log: "Show in log",
+    limits_intro: "Consumption over the last 24 hours. Drag the threshold on the chart or use the sliders.",
+    limits_readonly: "Only an administrator can change the thresholds.",
+    limits_no_history: "No history available for the power sensors. You can still change the values.",
+    limits_threshold: "Threshold",
+    limits_debounce: "Wait before acting",
+    whatif_title: "Over the last 24 hours",
+    whatif_current: "With the current values",
+    whatif_new: "With the new values",
+    whatif_trips: "{n} interventions",
+    whatif_trips_one: "1 intervention",
+    whatif_trips_none: "no interventions",
+    whatif_time: "{s} over the threshold",
+    whatif_hint: "Estimated from recorded consumption, which already reflects loads turned off in that period.",
+    over_now: "Current consumption ({w} W) is above this threshold: loads will start turning off after {s} s.",
+    limits_saved: "Thresholds saved",
     tab_priority: "Priority",
     loading: "Loading…",
     no_instance: "AvoidBlackout is not running. Check the integration in Settings → Devices & services.",
@@ -161,7 +229,7 @@ const STYLES = `
   * { box-sizing: border-box; }
   header { position: sticky; top: 0; z-index: 2; background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff); }
   .bar { display: flex; align-items: center; gap: 8px; height: var(--header-height, 56px); padding: 0 12px; font-size: 20px; }
-  .tabs { display: flex; padding: 0 12px; }
+  .tabs { display: flex; padding: 0 12px; overflow-x: auto; }
   .tabs button { background: none; border: none; border-bottom: 2px solid transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 500; padding: 12px 16px; cursor: pointer; opacity: .75; }
   .tabs button[aria-selected="true"] { border-color: currentColor; opacity: 1; }
   main { max-width: 860px; margin: 0 auto; padding: 16px; }
@@ -198,7 +266,7 @@ const STYLES = `
 
   .chart { margin-top: 12px; }
   .chart svg { display: block; width: 100%; height: 180px; touch-action: pan-y; }
-  .chart text { fill: var(--secondary-text-color); font-size: 11px; }
+  .chart text { fill: var(--secondary-text-color); font-size: 11px; paint-order: stroke; stroke: var(--card-background-color); stroke-width: 4px; }
   .chart .line { fill: none; stroke: var(--primary-color); stroke-width: 2; stroke-linejoin: round; }
   .chart .limit { stroke: var(--ab-interrupted); stroke-dasharray: 5 4; }
   .chart .action { stroke: var(--primary-text-color); stroke-dasharray: 2 3; }
@@ -222,6 +290,42 @@ const STYLES = `
   .manual { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--secondary-text-color); margin-top: 4px; width: fit-content; }
   .manual input { accent-color: var(--primary-color); margin: 0; width: 16px; height: 16px; }
   .live { flex: none; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 12px 0; }
+  .tiles .box { margin: 0; padding: 12px 16px; }
+  .tiles .number { font-size: 24px; font-weight: 500; }
+  .pad { padding: 12px 16px; }
+  .pad h2 { margin: 0 0 8px; }
+  .rank { display: block; width: 100%; background: none; border: none; color: inherit; font: inherit; text-align: left; padding: 2px 0; }
+  button.rank { cursor: pointer; }
+  button.rank:hover .grow { text-decoration: underline; }
+  .hours { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; font-size: 11px; color: var(--secondary-text-color); }
+  .hours th { font-weight: 400; padding: 0; text-align: left; white-space: nowrap; }
+  .hours th:first-child { width: 32px; }
+  .hours td { height: 22px; padding: 0; border-radius: 3px; background: var(--secondary-background-color); position: relative; }
+  .hours td div { position: absolute; inset: 0; border-radius: 3px; background: var(--primary-color); }
+  .hours td span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  .history { position: relative; }
+  .history svg { display: block; width: 100%; height: 260px; }
+  .history text { fill: var(--secondary-text-color); font-size: 11px; }
+  .history .area { fill: var(--primary-color); opacity: .25; }
+  .history .line { fill: none; stroke: var(--primary-color); stroke-width: 1.5; }
+  .history .limit { stroke: var(--ab-interrupted); stroke-width: 2; }
+  .history .saved { stroke: var(--secondary-text-color); stroke-dasharray: 5 4; }
+  .history .cursor { stroke: var(--secondary-text-color); }
+  .grip { position: absolute; left: 0; right: 0; height: 32px; margin-top: -16px; cursor: ns-resize; touch-action: none; display: flex; align-items: center; justify-content: flex-end; }
+  .grip span { background: var(--ab-interrupted); color: #fff; font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 12px; font-variant-numeric: tabular-nums; }
+  .grip.fixed { cursor: default; pointer-events: none; }
+  .control { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; margin-top: 16px; font-size: 14px; }
+  .control input[type="range"] { grid-column: 1 / -1; width: 100%; height: 24px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
+  .control input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--divider-color); }
+  .control input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--divider-color); }
+  .control input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: var(--primary-color); }
+  .control input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: none; border-radius: 50%; background: var(--primary-color); }
+  .control input:disabled { opacity: .5; cursor: default; }
+  .control input[type="number"] { font: inherit; width: 90px; text-align: right; color: inherit; background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 8px; padding: 6px 8px; }
+
   .savebar { position: sticky; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
   [hidden] { display: none !important; }
   @media (max-width: 600px) {
@@ -229,6 +333,9 @@ const STYLES = `
     .filters label { flex: 1 1 40%; }
     select { max-width: none; width: 100%; }
     .move { display: none; }
+    .tabs { padding: 0; }
+    .tabs button { padding: 12px; }
+    .hours { border-spacing: 1px; }
   }
   @media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }
 `;
@@ -247,10 +354,13 @@ class AvoidBlackoutPanel extends HTMLElement {
     this._error = null;
     this._filters = { days: "", cause: "", outcome: "" };
     this._draft = null; // ordine in modifica: [{entity_id, manual_only, ...}]
+    this._limits = null; // soglia e attesa in modifica
+    this._history = null; // consumo delle ultime 24 ore
+    this._gripping = false;
     this._saveMessage = "";
     this._lastKey = null;
     this._loading = false;
-    this._resize = new ResizeObserver(() => this._drawChart());
+    this._resize = new ResizeObserver(() => this._drawCharts());
   }
 
   connectedCallback() {
@@ -325,6 +435,9 @@ class AvoidBlackoutPanel extends HTMLElement {
         ]);
         this._lastKey = this._overloadKey();
         this._resetDraft();
+        this._resetLimits();
+        this._history = null;
+        if (this._tab === "limits") this._loadLimits();
       }
     } catch (err) {
       this._error = err.message || String(err);
@@ -345,7 +458,7 @@ class AvoidBlackoutPanel extends HTMLElement {
       console.warn("AvoidBlackout:", err.message || err);
       return;
     }
-    if (this._tab === "log") this._render();
+    if (this._tab === "log" || this._tab === "stats") this._render();
   }
 
   async _loadDetails(id) {
@@ -376,7 +489,9 @@ class AvoidBlackoutPanel extends HTMLElement {
         <div class="bar"><ha-menu-button></ha-menu-button><span>AvoidBlackout</span></div>
         <div class="tabs" role="tablist">
           <button role="tab" data-tab="log">${t.tab_log}</button>
+          <button role="tab" data-tab="stats">${t.tab_stats}</button>
           <button role="tab" data-tab="priority">${t.tab_priority}</button>
+          <button role="tab" data-tab="limits">${t.tab_limits}</button>
         </div>
       </header>
       <main><div class="message">${t.loading}</div></main>`;
@@ -385,7 +500,9 @@ class AvoidBlackoutPanel extends HTMLElement {
     this._syncTabs();
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
+    this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
     this.shadowRoot.addEventListener("pointerdown", (ev) => this._onDragStart(ev));
+    this.shadowRoot.addEventListener("pointerover", (ev) => this._onPointerOver(ev));
   }
 
   _syncMenuButton() {
@@ -414,10 +531,22 @@ class AvoidBlackoutPanel extends HTMLElement {
     }
     // Il re-render ricrea i controlli: si rimette il focus su quello in uso
     const focused = this.shadowRoot.activeElement?.dataset?.focus;
-    this._main.innerHTML = this._tab === "log" ? this._logHtml() : this._priorityHtml();
+    const views = {
+      log: () => this._logHtml(),
+      stats: () => this._statsHtml(),
+      priority: () => this._priorityHtml(),
+      limits: () => this._limitsHtml(),
+    };
+    this._main.innerHTML = views[this._tab]();
     if (focused) this._main.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
-    this._drawChart();
+    this._drawCharts();
     this._updateLive();
+  }
+
+  _drawCharts() {
+    if (!this._overview) return;
+    if (this._tab === "log") this._drawChart();
+    else if (this._tab === "limits" && this._main.querySelector(".savebar")) this._updateLimits();
   }
 
   _select(name, label, options, value) {
@@ -459,12 +588,11 @@ class AvoidBlackoutPanel extends HTMLElement {
       if (e.cause) causes.set(e.cause.entity_id || UNIDENTIFIED, this._causeName(e.cause));
     });
     const outcomes = ["resolved", "open", "interrupted", "stopped"].map((o) => [o, t[`outcome_${o}`]]);
-    const periods = [7, 30].map((n) => [String(n), fmt(t.period_days, { n })]);
     const episodes = this._filteredEpisodes();
     return `
       <div class="filters">
         ${this._instanceSelect()}
-        ${this._select("days", t.period, [["", t.period_all], ...periods], this._filters.days)}
+        ${this._select("days", t.period, this._periodOptions(), this._filters.days)}
         ${this._select("cause", t.cause, [["", t.cause_all], ...causes], this._filters.cause)}
         ${this._select("outcome", t.outcome, [["", t.outcome_all], ...outcomes], this._filters.outcome)}
         ${this._isAdmin ? `<button class="button quiet" data-action="clear">${t.clear}</button>` : ""}
@@ -536,7 +664,9 @@ class AvoidBlackoutPanel extends HTMLElement {
     return `
       <div class="details">
         ${episode.outcome === "interrupted" ? `<div class="notice"><ha-icon icon="mdi:alert"></ha-icon><span>${t.interrupted_hint}</span></div>` : ""}
-        <div class="chart"><svg role="img" aria-label="${t.chart_label}"></svg><div class="readout"></div></div>
+        ${episode.samples.length
+          ? `<div class="chart"><svg role="img" aria-label="${t.chart_label}"></svg><div class="readout"></div></div>`
+          : `<div class="notice">${t.no_chart}</div>`}
         ${active || unidentified ? `<h3>${t.active_title}</h3>${active}${unidentified}` : ""}
         ${contributors ? `<h3>${t.contributors_title}</h3>${contributors}` : ""}
         <h3>${t.actions_title}</h3>
@@ -598,6 +728,365 @@ class AvoidBlackoutPanel extends HTMLElement {
     };
   }
 
+  // ─── Statistiche ─────────────────────────────────────────────────────────
+
+  _periodOptions() {
+    const t = this._t;
+    return [["", t.period_all], ...[7, 30, 90].map((n) => [String(n), fmt(t.period_days, { n })])];
+  }
+
+  /** Conta gli elementi per chiave, dal più frequente. */
+  _ranking(items) {
+    const counts = new Map();
+    items.forEach(({ key, name }) => {
+      const entry = counts.get(key) || { key, name, n: 0 };
+      entry.n += 1;
+      counts.set(key, entry);
+    });
+    return [...counts.values()].sort((a, b) => b.n - a.n);
+  }
+
+  _rankingHtml(rows, clickable) {
+    const max = rows[0]?.n || 1;
+    return rows.map((row) => {
+      const content = `<span class="row"><span class="grow">${escapeHtml(row.name)}</span><span class="value">${row.n}</span></span>
+        <div class="meter"><div style="width:${(row.n / max) * 100}%"></div></div>`;
+      return clickable
+        ? `<button class="rank" data-action="show-cause" data-cause="${escapeHtml(row.key)}" title="${this._t.show_in_log}">${content}</button>`
+        : `<div class="rank">${content}</div>`;
+    }).join("");
+  }
+
+  _statsHtml() {
+    const t = this._t;
+    const days = this._filters.days;
+    const since = days ? Date.now() - Number(days) * 86400000 : 0;
+    const episodes = this._episodes.filter((e) => Date.parse(e.started_at) >= since);
+    const filters = `<div class="filters">${this._instanceSelect()}
+      ${this._select("days", t.period, this._periodOptions(), days)}</div>`;
+    if (!episodes.length) return `${filters}<div class="box message">${t.stats_empty}</div>`;
+
+    // La durata di un episodio interrotto da un blackout non è nota
+    const seconds = episodes
+      .filter((e) => e.ended_at && e.outcome !== "interrupted")
+      .reduce((sum, e) => sum + (Date.parse(e.ended_at) - Date.parse(e.started_at)) / 1000, 0);
+    // In modalità test gli spegnimenti sono solo simulati
+    const actions = episodes.filter((e) => !e.test_mode).flatMap((e) => e.actions);
+    const sheds = actions.filter((a) => a.type === "shed");
+    const failed = actions.length - sheds.length;
+    const blackouts = episodes.filter((e) => e.outcome === "interrupted").length;
+    const tiles = [
+      [t.stat_overloads, episodes.length],
+      [t.stat_time, this._duration(seconds)],
+      [t.stat_sheds, sheds.length],
+      ...(failed ? [[t.stat_failed, failed]] : []),
+      [t.stat_blackouts, blackouts],
+    ];
+    const causes = this._ranking(episodes.map((e) => ({
+      key: e.cause ? e.cause.entity_id || UNIDENTIFIED : "", name: this._causeName(e.cause),
+    })));
+    const shedRanking = this._ranking(sheds.map((a) => ({ key: a.entity_id, name: a.name })));
+    const first = new Date(episodes[episodes.length - 1].started_at)
+      .toLocaleDateString(this._lang, { day: "numeric", month: "long", year: "numeric" });
+    return `${filters}
+      <p class="hint">${escapeHtml(fmt(episodes.length === 1 ? t.stats_basis_one : t.stats_basis, { n: episodes.length, date: first }))}</p>
+      <div class="tiles">${tiles.map(([label, value]) => `
+        <div class="box"><div class="number">${value}</div><div class="meta">${label}</div></div>`).join("")}</div>
+      <div class="box pad"><h2>${t.stats_causes}</h2>
+        ${this._rankingHtml(causes.filter((c) => c.key), true)}${this._rankingHtml(causes.filter((c) => !c.key), false)}</div>
+      <div class="box pad"><h2>${t.stats_sheds}</h2>
+        ${this._rankingHtml(shedRanking, false) || `<div class="meta">${t.stats_no_sheds}</div>`}</div>
+      <div class="box pad"><h2>${t.stats_hours}</h2>${this._hoursHtml(episodes)}</div>`;
+  }
+
+  /** Mappa giorno × ora: una tabella vera, leggibile anche dagli screen reader. */
+  _hoursHtml(episodes) {
+    const t = this._t;
+    const grid = Array.from({ length: 7 }, () => Array(24).fill(0));
+    const byHour = Array(24).fill(0);
+    episodes.forEach((e) => {
+      const date = new Date(e.started_at);
+      grid[(date.getDay() + 6) % 7][date.getHours()] += 1; // settimana da lunedì
+      byHour[date.getHours()] += 1;
+    });
+    const max = Math.max(...grid.flat());
+    const peak = byHour.indexOf(Math.max(...byHour));
+    const slot = (h) => `${String(h).padStart(2, "0")}:00–${String((h + 1) % 24).padStart(2, "0")}:00`;
+    // 1 gennaio 2024 era un lunedì
+    const day = (i, weekday) => new Date(2024, 0, 1 + i).toLocaleDateString(this._lang, { weekday });
+    const rows = grid.map((hours, i) => `<tr><th scope="row">${day(i, "short")}</th>${hours.map((n, h) => {
+      const label = fmt(t.stats_cell, { day: day(i, "long"), slot: slot(h), n });
+      return `<td data-cell="${escapeHtml(label)}">${n ? `<div style="opacity:${0.25 + 0.75 * (n / max)}"></div>` : ""}<span>${n}</span></td>`;
+    }).join("")}</tr>`).join("");
+    return `
+      <p class="hint">${fmt(t.stats_peak_slot, { slot: slot(peak), n: byHour[peak], total: episodes.length })}</p>
+      <table class="hours"><thead><tr><th scope="col"><span hidden>${t.stats_day}</span></th>
+        ${[0, 6, 12, 18].map((h) => `<th scope="colgroup" colspan="6">${String(h).padStart(2, "0")}:00</th>`).join("")}</tr></thead>
+        <tbody>${rows}</tbody></table>
+      <div class="readout"></div>`;
+  }
+
+  _onPointerOver(ev) {
+    const readout = this._tab === "stats" && this.shadowRoot.querySelector(".readout");
+    if (readout) readout.textContent = ev.target.closest?.("[data-cell]")?.dataset.cell ?? "";
+  }
+
+  // ─── Soglie ──────────────────────────────────────────────────────────────
+
+  get _limitsDirty() {
+    return this._limits.threshold !== this._overview.threshold
+      || this._limits.debounce !== this._overview.debounce;
+  }
+
+  /** Ricarica valori e storico: possono essere cambiati dalle entità number. */
+  async _loadLimits() {
+    const entryId = this._entryId;
+    if (!entryId) return;
+    try {
+      const data = { entry_id: entryId };
+      const [overview, history] = await Promise.all([this._ws("overview", data), this._ws("history", data)]);
+      if (entryId !== this._entryId) return;
+      const dirty = this._limitsDirty;
+      this._overview.threshold = overview.threshold;
+      this._overview.debounce = overview.debounce;
+      if (!dirty) this._resetLimits();
+      this._history = history;
+    } catch (err) {
+      if (entryId !== this._entryId) return;
+      this._history = { points: [] };
+      console.warn("AvoidBlackout:", err.message || err);
+    }
+    if (this._tab === "limits" && !this._gripping) this._render();
+  }
+
+  _resetLimits() {
+    this._limits = { threshold: this._overview.threshold, debounce: this._overview.debounce };
+  }
+
+  /** Fondo scala del grafico: fisso durante il trascinamento. */
+  _historyTop() {
+    const peak = (this._history?.points || []).reduce((max, p) => Math.max(max, p[2]), 0);
+    const max = this._overview.limits.threshold[1];
+    return Math.min(max, Math.ceil((Math.max(peak, this._overview.threshold) * 1.25) / 500) * 500);
+  }
+
+  _limitsHtml() {
+    const t = this._t;
+    const admin = this._isAdmin;
+    const disabled = admin ? "" : "disabled";
+    const control = (key, label, unit, step) => {
+      const [min, max] = this._overview.limits[key];
+      const value = this._limits[key];
+      const attrs = `data-limit="${key}" min="${min}" value="${value}" ${disabled}`;
+      const top = key === "threshold" ? Math.max(this._historyTop(), value) : max;
+      return `<div class="control">
+        <span id="label-${key}">${label}</span>
+        <span><input type="number" ${attrs} max="${max}" step="1" data-focus="number-${key}" aria-labelledby="label-${key}"> ${unit}</span>
+        <input type="range" ${attrs} max="${top}" step="${step}" data-focus="range-${key}" aria-labelledby="label-${key}"></div>`;
+    };
+    const chart = !this._history ? `<div class="message">${t.loading}</div>`
+      : !this._history.points.length ? `<div class="message">${t.limits_no_history}</div>`
+      : `<div class="history"><svg role="img" aria-label="${t.limits_intro}"></svg>
+          <div class="grip ${admin ? "" : "fixed"}"><span></span></div></div><div class="readout"></div>`;
+    return `
+      ${this._instances.length > 1 ? `<div class="filters">${this._instanceSelect()}</div>` : ""}
+      <p class="hint">${admin ? t.limits_intro : t.limits_readonly}</p>
+      <div class="box pad">${chart}
+        ${control("threshold", t.limits_threshold, "W", 50)}
+        ${control("debounce", t.limits_debounce, "s", 1)}
+        <div class="notice over-now" role="status" hidden><ha-icon icon="mdi:alert"></ha-icon><span></span></div>
+      </div>
+      ${this._history?.points.length ? `<div class="box pad"><h2>${t.whatif_title}</h2><div class="whatif"></div>
+        <p class="hint">${t.whatif_hint}</p></div>` : ""}
+      <div class="box savebar" role="status" hidden><span class="grow"></span>
+        <button class="button quiet" data-action="cancel-limits">${t.cancel}</button>
+        <button class="button primary" data-action="save-limits">${t.save}</button></div>`;
+  }
+
+  /**
+   * Superamenti che avrebbero fatto intervenire AvoidBlackout con questi valori.
+   * Un intervallo in parte sopra e in parte sotto soglia interrompe l'attesa:
+   * si stima che metà appartenga al superamento prima e metà a quello dopo.
+   */
+  _simulate({ threshold, debounce }) {
+    const { points, duration, bucket } = this._history;
+    let trips = 0;
+    let over = 0;
+    let run = 0;
+    const close = () => {
+      if (run >= debounce) trips += 1;
+      run = 0;
+    };
+    points.forEach(([at, low, high], i) => {
+      const length = (points[i + 1]?.[0] ?? duration) - at;
+      if (high <= threshold) {
+        close();
+      } else if (low > threshold) {
+        run += length;
+        over += length;
+      } else {
+        run += bucket / 2;
+        close();
+        run = bucket / 2;
+        over += length / 2;
+      }
+    });
+    close();
+    return { trips, over };
+  }
+
+  /** Allinea controlli, grafico e stima senza ricreare gli elementi in uso. */
+  _updateLimits(source) {
+    const t = this._t;
+    const root = this._main;
+    root.querySelectorAll("[data-limit]").forEach((input) => {
+      const value = this._limits[input.dataset.limit];
+      if (input === source) return;
+      if (input.type === "range" && value > Number(input.max)) input.max = value;
+      input.value = value;
+    });
+    if (this._history?.points.length) {
+      this._drawHistory();
+      const line = (label, limits) => {
+        const { trips, over } = this._simulate(limits);
+        const text = trips === 0 ? t.whatif_trips_none : fmt(trips === 1 ? t.whatif_trips_one : t.whatif_trips, { n: trips });
+        return `<div class="row"><span class="grow">${label}</span>
+          <span class="when">${fmt(t.whatif_time, { s: this._duration(over) })}</span><span class="value">${text}</span></div>`;
+      };
+      root.querySelector(".whatif").innerHTML = line(t.whatif_current, this._overview)
+        + (this._limitsDirty ? line(t.whatif_new, this._limits) : "");
+    }
+    const bar = root.querySelector(".savebar");
+    bar.hidden = !this._limitsDirty && !this._saveMessage;
+    bar.querySelector(".grow").textContent = this._saveMessage || t.unsaved;
+    bar.querySelectorAll("button").forEach((b) => { b.hidden = !this._limitsDirty; });
+    this._updateOverNow();
+  }
+
+  /** Avvisa se la nuova soglia farebbe spegnere subito qualcosa. */
+  _updateOverNow() {
+    const notice = this.shadowRoot.querySelector(".over-now");
+    if (!notice) return;
+    const power = Number(this._hass.states[this._overview.status_entity]?.attributes.total_power);
+    const show = this._limitsDirty && power > this._limits.threshold;
+    notice.hidden = !show;
+    const text = show ? fmt(this._t.over_now, { w: this._watts(power), s: this._limits.debounce }) : "";
+    const label = notice.querySelector("span");
+    if (label.textContent !== text) label.textContent = text;
+  }
+
+  _drawHistory() {
+    const svg = this.shadowRoot.querySelector(".history svg");
+    const width = svg?.clientWidth;
+    if (!width) return;
+    const height = svg.clientHeight;
+    const { points, duration } = this._history;
+    const pad = { top: 12, right: 8, bottom: 20, left: 8 };
+    const top = Math.max(this._historyTop(), this._limits.threshold);
+    const low = points.reduce((min, p) => Math.min(min, p[1]), 0); // negativo con il fotovoltaico
+    const plot = height - pad.top - pad.bottom;
+    const x = (s) => pad.left + (s / duration) * (width - pad.left - pad.right);
+    const y = (w) => height - pad.bottom - ((w - low) / (top - low)) * plot;
+    this._historyScale = (py) => low + ((height - pad.bottom - py) / plot) * (top - low);
+
+    // Un punto per pixel, tenendo il massimo: 17280 intervalli non sono distinguibili
+    const columns = [];
+    points.forEach(([at, , high], i) => {
+      const from = Math.round(x(at));
+      const to = Math.round(x(points[i + 1]?.[0] ?? duration));
+      for (let px = from; px <= to; px += 1) columns[px] = Math.max(columns[px] ?? -Infinity, high);
+    });
+    const line = Object.keys(columns).map((px, i) => `${i ? "L" : "M"}${px},${y(columns[px]).toFixed(1)}`).join("");
+    const firstX = Object.keys(columns)[0];
+    const start = Date.parse(this._history.start);
+    const clock = (s) => new Date(start + s * 1000).toLocaleTimeString(this._lang, { hour: "2-digit", minute: "2-digit" });
+    const labels = [0, 0.25, 0.5, 0.75, 1].map((f) =>
+      `<text x="${x(f * duration)}" y="${height - 4}" text-anchor="${f === 0 ? "start" : f === 1 ? "end" : "middle"}">${clock(f * duration)}</text>`).join("");
+    const limit = y(this._limits.threshold);
+    const saved = y(this._overview.threshold);
+    svg.innerHTML = `
+      <path class="area" d="${line}L${columns.length - 1},${y(0)}L${firstX},${y(0)}Z"></path>
+      <path class="line" d="${line}"></path>
+      ${this._limits.threshold !== this._overview.threshold ? `<line class="saved" x1="${pad.left}" x2="${width - pad.right}" y1="${saved}" y2="${saved}"></line>` : ""}
+      <line class="limit" x1="${pad.left}" x2="${width - pad.right}" y1="${limit}" y2="${limit}"></line>
+      ${labels}
+      <line class="cursor" y1="${pad.top}" y2="${height - pad.bottom}" visibility="hidden"></line>`;
+    const grip = this.shadowRoot.querySelector(".grip");
+    grip.style.top = `${limit}px`;
+    grip.firstElementChild.textContent = `${this._watts(this._limits.threshold)} W`;
+
+    const readout = this.shadowRoot.querySelector(".readout");
+    const cursor = svg.querySelector(".cursor");
+    svg.onpointermove = (ev) => {
+      const px = Math.round(ev.clientX - svg.getBoundingClientRect().left);
+      if (columns[px] === undefined) return;
+      cursor.setAttribute("x1", px);
+      cursor.setAttribute("x2", px);
+      cursor.setAttribute("visibility", "visible");
+      const at = ((px - pad.left) / (width - pad.left - pad.right)) * duration;
+      readout.textContent = `${clock(at)} · ${fmt(this._t.peak, { w: this._watts(columns[px]) })}`;
+    };
+    svg.onpointerleave = () => {
+      cursor.setAttribute("visibility", "hidden");
+      readout.textContent = "";
+    };
+  }
+
+  _setLimit(key, value, source) {
+    const [min, max] = this._overview.limits[key];
+    this._limits[key] = Math.min(max, Math.max(min, Math.round(value)));
+    this._saveMessage = "";
+    this._updateLimits(source);
+  }
+
+  /** Trascinamento della soglia sul grafico, a passi di 50 W. */
+  _onGripStart(ev, grip) {
+    ev.preventDefault();
+    this._gripping = true;
+    grip.setPointerCapture(ev.pointerId);
+    const svg = grip.parentElement.querySelector("svg");
+    const shift = ev.clientY - svg.getBoundingClientRect().top - parseFloat(grip.style.top);
+    const scale = this._historyScale; // fissa: la scala non deve muoversi sotto il dito
+    const initial = this._limits.threshold;
+    const onMove = (move) => {
+      const watts = scale(move.clientY - svg.getBoundingClientRect().top - shift);
+      this._setLimit("threshold", Math.min(this._historyTop(), Math.round(watts / 50) * 50));
+    };
+    const finish = (end) => {
+      grip.removeEventListener("pointermove", onMove);
+      grip.removeEventListener("pointerup", finish);
+      grip.removeEventListener("pointercancel", finish);
+      this._gripping = false;
+      if (end.type === "pointercancel") this._setLimit("threshold", initial);
+    };
+    grip.addEventListener("pointermove", onMove);
+    grip.addEventListener("pointerup", finish);
+    grip.addEventListener("pointercancel", finish);
+  }
+
+  async _saveLimits() {
+    const limits = { ...this._limits };
+    try {
+      await this._ws("limits/set", { entry_id: this._entryId, ...limits });
+      Object.assign(this._overview, limits);
+      this._flashSaved(this._t.limits_saved);
+    } catch (err) {
+      this._saveMessage = fmt(this._t.save_error, { error: err.message || err });
+    }
+    if (this._tab === "limits") this._updateLimits();
+  }
+
+  /** Conferma temporanea; nasconde solo la barra per non interrompere altre azioni. */
+  _flashSaved(message) {
+    this._saveMessage = message;
+    setTimeout(() => {
+      if (this._saveMessage !== message) return;
+      this._saveMessage = "";
+      const dirty = this._tab === "limits" ? this._limitsDirty : this._dirty;
+      if (!dirty) this.shadowRoot.querySelector(".savebar")?.setAttribute("hidden", "");
+    }, 3000);
+  }
+
   // ─── Priorità ────────────────────────────────────────────────────────────
 
   _priorityHtml() {
@@ -641,6 +1130,7 @@ class AvoidBlackoutPanel extends HTMLElement {
       const text = this._liveText(el.dataset.live, el.dataset.sensor);
       if (el.textContent !== text) el.textContent = text;
     });
+    if (this._tab === "limits" && this._limits) this._updateOverNow();
   }
 
   _liveText(entityId, sensorId) {
@@ -661,8 +1151,14 @@ class AvoidBlackoutPanel extends HTMLElement {
 
   /** Trascinamento con pointer events: funziona con mouse e touch. */
   _onDragStart(ev) {
+    if (ev.button !== 0) return;
+    const grip = ev.target.closest?.(".grip");
+    if (grip) {
+      this._onGripStart(ev, grip);
+      return;
+    }
     const handle = ev.target.closest?.(".handle");
-    if (!handle || ev.button !== 0) return;
+    if (!handle) return;
     ev.preventDefault();
     const row = handle.closest(".device");
     const list = row.parentElement;
@@ -708,13 +1204,7 @@ class AvoidBlackoutPanel extends HTMLElement {
         manual_restore_only: draft.filter((d) => d.manual_only).map((d) => d.entity_id),
       });
       this._overview.managed = draft;
-      this._saveMessage = t.saved;
-      setTimeout(() => {
-        if (this._saveMessage !== t.saved) return;
-        this._saveMessage = "";
-        // Nasconde solo la barra: un re-render interromperebbe un trascinamento
-        if (!this._dirty) this.shadowRoot.querySelector(".savebar")?.setAttribute("hidden", "");
-      }, 3000);
+      this._flashSaved(t.saved);
     } catch (err) {
       this._saveMessage = fmt(t.save_error, { error: err.message || err });
     }
@@ -727,8 +1217,10 @@ class AvoidBlackoutPanel extends HTMLElement {
     const tab = ev.target.closest("[data-tab]");
     if (tab) {
       this._tab = tab.dataset.tab;
+      this._saveMessage = "";
       if (this._instances || this._error) this._render();
       else this._syncTabs();
+      if (this._tab === "limits" && this._limits) this._loadLimits();
       return;
     }
     const el = ev.target.closest("[data-action]");
@@ -768,6 +1260,19 @@ class AvoidBlackoutPanel extends HTMLElement {
         this._resetDraft();
         this._render();
         break;
+      case "show-cause":
+        this._filters = { ...this._filters, cause: el.dataset.cause, outcome: "" };
+        this._tab = "log";
+        this._render();
+        break;
+      case "cancel-limits":
+        this._saveMessage = "";
+        this._resetLimits();
+        this._updateLimits();
+        break;
+      case "save-limits":
+        this._saveLimits();
+        break;
       case "save":
         this._save();
         break;
@@ -781,8 +1286,23 @@ class AvoidBlackoutPanel extends HTMLElement {
     }
   }
 
+  /** Durante la digitazione si accettano solo valori completi e validi. */
+  _onInput(ev) {
+    const key = ev.target.dataset.limit;
+    if (!key) return;
+    const value = ev.target.valueAsNumber;
+    const [min, max] = this._overview.limits[key];
+    if (value >= min && value <= max) this._setLimit(key, value, ev.target);
+  }
+
   _onChange(ev) {
-    const { filter, manual } = ev.target.dataset;
+    const { filter, manual, limit } = ev.target.dataset;
+    if (limit) {
+      // Campo lasciato vuoto o fuori limite: torna un valore valido
+      const value = ev.target.valueAsNumber;
+      this._setLimit(limit, Number.isNaN(value) ? this._limits[limit] : value);
+      return;
+    }
     if (filter === "instance") {
       this._entryId = ev.target.value;
       this._expanded = this._details = null;

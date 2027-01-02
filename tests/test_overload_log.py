@@ -14,6 +14,7 @@ from custom_components.avoidblackout.const import (
     EVENT_LOAD_SHED,
     LOG_STORAGE_KEY,
 )
+from custom_components.avoidblackout.power_history import async_get_power_history, merge_readings
 from custom_components.avoidblackout.overload_log import compute_rise, thin_samples
 
 from .conftest import LOADS, METER
@@ -375,3 +376,62 @@ async def test_removing_entry_deletes_log(hass, plant, setup_integration, hass_s
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert LOG_STORAGE_KEY.format(entry.entry_id) not in hass_storage
+
+
+# ─── Storico e soglie ───────────────────────────────────────────────────────
+
+
+def test_merge_readings_sums_sensors_and_keeps_extremes():
+    a = [(-5, 100), (12, 3000), (14, 200)]  # picco breve dentro il secondo intervallo
+    b = [(0, 50)]
+    assert merge_readings([a, b], 0, 40, 10) == [[0, 150, 150], [10, 150, 3050], [20, 250, 250]]
+
+
+def test_merge_readings_starts_when_data_starts():
+    assert merge_readings([[(25, 400)]], 0, 40, 10) == [[20, 400, 400]]
+    assert merge_readings([[]], 0, 40, 10) == []
+
+
+async def test_history_without_recorder(hass, setup_integration):
+    await setup_integration()
+    assert (await async_get_power_history(hass, [METER]))["points"] == []
+
+
+async def test_ws_limits_apply_live(hass, plant, setup_integration):
+    entry = await setup_integration()
+    manager = hass.data[DOMAIN][entry.entry_id]["manager"]
+    ws(hass, "limits/set", entry_id=entry.entry_id, threshold=4500, debounce=20)
+    await hass.async_block_till_done()
+    assert hass.data[DOMAIN][entry.entry_id]["manager"] is manager
+    assert hass.states.get("number.avoidblackout_max_threshold").state == "4500.0"
+    assert hass.states.get("number.avoidblackout_debounce_time").state == "20.0"
+    overview = ws_result(hass, "overview", entry_id=entry.entry_id)
+    assert (overview["threshold"], overview["debounce"]) == (4500, 20)
+    with pytest.raises(Unauthorized):
+        ws(hass, "limits/set", is_admin=False, entry_id=entry.entry_id, threshold=4500, debounce=20)
+
+
+async def test_ws_limits_schema_rejects_out_of_range(hass, setup_integration):
+    await setup_integration()
+    _, schema = hass.data["websocket_api"]["avoidblackout/limits/set"]
+    base = {"id": 1, "type": "avoidblackout/limits/set", "entry_id": "x", "debounce": 20}
+    schema({**base, "threshold": 3300})
+    with pytest.raises(Exception, match="threshold"):
+        schema({**base, "threshold": 50})
+
+
+async def test_old_episodes_lose_chart_then_disappear(
+    hass, plant, setup_integration, advance, monkeypatch
+):
+    from custom_components.avoidblackout import overload_log
+
+    monkeypatch.setattr(overload_log, "LOG_MAX_CHARTS", 1)
+    monkeypatch.setattr(overload_log, "LOG_MAX_EPISODES", 2)
+    entry = await setup_integration()
+    for _ in range(3):
+        await plant.set_base(4000)
+        await plant.set_base(400)
+        await advance(40)
+    newest, oldest = log(hass, entry).summaries()
+    assert log(hass, entry).get(newest["id"])["samples"]
+    assert log(hass, entry).get(oldest["id"])["samples"] == []

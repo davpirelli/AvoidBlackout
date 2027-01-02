@@ -33,6 +33,21 @@ CONF_NOTIFY_SERVICES = "notify_services"  # servizi legacy, es. notify.mobile_ap
 CONF_NOTIFY_PERSISTENT = "notify_persistent"
 CONF_NOTIFY_ON_RESTORE = "notify_on_restore"
 
+# Smart speaker: ricevono frasi brevi, adatte alla lettura ad alta voce
+CONF_SPEAKER_ENTITIES = "speaker_entities"  # media_player.* o notify.*
+CONF_SPEAKER_SERVICES = "speaker_services"  # servizi notify legacy
+CONF_TTS_ENTITY = "tts_entity"  # motore vocale per i media_player
+
+# Testi personalizzati: evento -> segnaposto ammessi. Le chiavi di configurazione
+# sono message_<evento> e speaker_message_<evento>; vuoto = testo predefinito.
+MESSAGE_PLACEHOLDERS = {
+    "shed": ("name", "power", "total", "threshold", "cause", "shed_loads"),
+    "restored": ("name", "total", "threshold", "shed_loads"),
+    "blocked": ("name", "attempts"),
+}
+MESSAGE_PREFIX = "message_"
+SPEAKER_MESSAGE_PREFIX = "speaker_message_"
+
 # Default values
 DEFAULT_THRESHOLD = 3500  # Watt
 DEFAULT_DEBOUNCE = 30  # secondi
@@ -106,7 +121,8 @@ STORAGE_KEY = "avoidblackout.{}"
 
 # Registro dei sovraccarichi
 LOG_STORAGE_KEY = "avoidblackout.{}.overload_log"
-LOG_MAX_EPISODES = 100
+LOG_MAX_EPISODES = 300  # servono alle statistiche
+LOG_MAX_CHARTS = 100  # solo i più recenti conservano il grafico
 LOG_MAX_SAMPLES = 240  # punti del grafico per episodio
 LOG_CAUSE_WINDOW = 180  # secondi prima del superamento in cui cercare la causa
 LOG_ANALYSIS_TIME = 120  # secondi dopo il superamento in cui la causa può cambiare
@@ -115,6 +131,12 @@ LOG_MERGE_WINDOW = 30  # secondi: un nuovo superamento entro questo tempo è lo 
 LOG_TAIL_TIME = 30  # secondi di grafico dopo il rientro
 LOG_SAVE_INTERVAL = 5  # secondi tra i salvataggi durante un sovraccarico
 LOG_MIN_RISE = 50  # Watt: aumenti inferiori sono ignorati
+
+# Storico del consumo mostrato accanto alle soglie
+HISTORY_HOURS = 24
+# Secondi. Non oltre MIN_DEBOUNCE: la stima degli interventi conta mezzo intervallo
+# per i superamenti parziali, che da soli non devono mai bastare a far intervenire.
+HISTORY_BUCKET = 5
 
 OUTCOME_OPEN = "open"
 OUTCOME_RESOLVED = "resolved"
@@ -134,6 +156,8 @@ ERROR_INVALID_POWER_SENSORS = "invalid_power_sensors"
 ERROR_NO_DEVICES_SELECTED = "no_devices_selected"
 ERROR_THRESHOLD_INVALID = "threshold_invalid"
 ERROR_DEBOUNCE_INVALID = "debounce_invalid"
+ERROR_TTS_REQUIRED = "tts_required"
+ERROR_INVALID_PLACEHOLDER = "invalid_placeholder"
 ERROR_CANNOT_CONNECT = "cannot_connect"
 ERROR_UNKNOWN = "unknown"
 

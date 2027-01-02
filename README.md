@@ -9,7 +9,7 @@
 Protect your home from circuit breaker trips — automatically.
 
 [![HACS Badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-![HA](https://img.shields.io/badge/Home%20Assistant-2024.1+-blue.svg?style=for-the-badge)
+![HA](https://img.shields.io/badge/Home%20Assistant-2024.12+-blue.svg?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge)
 
 </div>
@@ -68,7 +68,7 @@ After installation, add the integration from **Settings → Devices & Services**
 6. **Automatic Restore** — Choose how shed loads come back (see below).
 7. **Notifications** — Choose where to send notifications (optional).
 
-Later, **Configure** opens a menu with *General*, *Automatic restore*, *Notifications* and *Reorder device priority*.
+Later, **Configure** opens a menu with *General*, *Automatic restore*, *Notifications*, *Smart speakers*, *Notification texts* and *Reorder device priority*.
 
 > 💡 If a power sensor becomes `unavailable`, its last known value is used, so consumption is never under-estimated.
 
@@ -97,10 +97,22 @@ Turning a shed load back on yourself removes it from the list: AvoidBlackout wil
 
 ### 📋 Panel and overload log
 
-The **AvoidBlackout** panel in the sidebar has two tabs:
+The **AvoidBlackout** panel in the sidebar has four tabs:
 
 - **Log** — one entry per overload: probable cause, devices that were on with their power, loads turned off, power curve. Filter by period, cause and outcome.
-- **Priority** — drag devices to change the shedding order and mark the ones to restore manually. Administrators only.
+- **Statistics** — most frequent causes, most shed loads, time over the threshold and a day × hour map, for the period you choose.
+- **Priority** — drag devices to change the shedding order and mark the ones to restore manually. Only administrators can change it.
+- **Thresholds** — drag the threshold over the consumption of the last 24 hours and see how many times AvoidBlackout would have stepped in. Only administrators can change it. Requires the power sensors to be in the Home Assistant history (`recorder`).
+
+<div align="center">
+
+| Log | Statistics |
+|:---:|:---:|
+| <img src="assets/panel-log.png" alt="Overload log with probable cause, active devices and power curve" width="400"/> | <img src="assets/panel-statistics.png" alt="Statistics: causes, shed loads and day by hour map" width="400"/> |
+| **Priority** | **Thresholds** |
+| <img src="assets/panel-priority.png" alt="Shedding priority with drag handles and live power" width="400"/> | <img src="assets/panel-thresholds.png" alt="Draggable threshold over the last 24 hours of consumption" width="400"/> |
+
+</div>
 
 The **probable cause** is the last increase in consumption without which you would have stayed below the threshold. Names and watts are precise for devices with a power sensor; a device without one gets an estimate, and anything else is reported as an *unmonitored device*. Add your large consumers to **Devices to observe** (Configure → General) for better results.
 
@@ -114,6 +126,16 @@ From **Configure → Notifications** you can pick any combination of:
 - **Notify services** such as `notify.mobile_app_my_phone` (Companion app) or `notify.alexa_media_…`,
 - a **Home Assistant notification** (persistent, updated in place and dismissed once every load is restored),
 - whether to also notify on **restore**.
+
+**Smart speakers** (**Configure → Smart speakers**) get their own short sentences, e.g. *"Oven turned off, consumption is too high."* Pick media players (Google, Sonos, Alexa Media Player…) or notify entities that speak; the right method is used for each. Media players other than Alexa Media Player also need a voice engine (`tts.*`).
+
+**Custom texts** (**Configure → Notification texts**) replace the defaults, separately for speakers and for the other channels. Leave a field empty to keep the default.
+
+| Event | Placeholders |
+|-------|--------------|
+| Turned off | `{name}` `{power}` `{total}` `{threshold}` `{cause}` `{shed_loads}` |
+| Turned back on | `{name}` `{total}` `{threshold}` `{shed_loads}` |
+| Restore suspended | `{name}` `{attempts}` |
 
 Example message: *"Turned off Oven (1800 W). Consumption 3650 W, threshold 3300 W. Probable cause: Hob (+1500 W). Shed loads: Dryer, Oven."*
 

@@ -27,7 +27,10 @@ from .const import (
     CONF_RESTORE_MAX_ATTEMPTS,
     CONF_RESTORE_MODE,
     CONF_RESTORE_STABLE_TIME,
+    CONF_SPEAKER_ENTITIES,
+    CONF_SPEAKER_SERVICES,
     CONF_TEST_MODE,
+    CONF_TTS_ENTITY,
     DEBOUNCE_STEP,
     DEFAULT_DEBOUNCE,
     DEFAULT_MIN_OFF_TIME,
@@ -43,19 +46,25 @@ from .const import (
     DEFAULT_THRESHOLD,
     DOMAIN,
     ERROR_DEBOUNCE_INVALID,
+    ERROR_INVALID_PLACEHOLDER,
     ERROR_INVALID_POWER_SENSORS,
     ERROR_NO_DEVICES_SELECTED,
     ERROR_THRESHOLD_INVALID,
+    ERROR_TTS_REQUIRED,
     MANAGED_DOMAINS,
     MAX_DEBOUNCE,
     MAX_THRESHOLD,
+    MESSAGE_PLACEHOLDERS,
+    MESSAGE_PREFIX,
     MIN_DEBOUNCE,
     MIN_THRESHOLD,
     OBSERVED_DOMAINS,
     POWER_UNIT_OF_MEASUREMENT,
     RESTORE_MODES,
+    SPEAKER_MESSAGE_PREFIX,
     THRESHOLD_STEP,
 )
+from .notifier import message_is_valid, uses_alexa_media
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -202,6 +211,44 @@ def _notify_schema(hass: HomeAssistant, cfg: dict[str, Any]) -> vol.Schema:
             ): selector.BooleanSelector(),
         }
     )
+
+
+def _speakers_schema(hass: HomeAssistant, cfg: dict[str, Any]) -> vol.Schema:
+    """Destinatari vocali. suggested_value permette di svuotare i campi."""
+    current_services = list(cfg.get(CONF_SPEAKER_SERVICES) or [])
+    service_options = sorted(set(_legacy_notify_services(hass)) | set(current_services))
+    tts_entity = cfg.get(CONF_TTS_ENTITY) or next(iter(hass.states.async_entity_ids("tts")), None)
+    return vol.Schema(
+        {
+            vol.Optional(
+                CONF_SPEAKER_ENTITIES,
+                description={"suggested_value": list(cfg.get(CONF_SPEAKER_ENTITIES) or [])},
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain=["media_player", "notify"], multiple=True)
+            ),
+            vol.Optional(
+                CONF_TTS_ENTITY, description={"suggested_value": tts_entity}
+            ): selector.EntitySelector(selector.EntitySelectorConfig(domain="tts")),
+            vol.Optional(
+                CONF_SPEAKER_SERVICES, description={"suggested_value": current_services}
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=service_options,
+                    multiple=True,
+                    custom_value=True,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            ),
+        }
+    )
+
+
+# Campi dei testi personalizzati, con l'evento a cui si riferiscono
+_MESSAGE_FIELDS = {
+    prefix + event: event
+    for prefix in (SPEAKER_MESSAGE_PREFIX, MESSAGE_PREFIX)
+    for event in MESSAGE_PLACEHOLDERS
+}
 
 
 def _clean_restore_input(user_input: dict[str, Any]) -> dict[str, Any]:
@@ -381,7 +428,7 @@ class AvoidBlackoutConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class AvoidBlackoutOptionsFlow(config_entries.OptionsFlow):
-    """Options flow a menu: generale, ripristino, notifiche, riordino priorità."""
+    """Options flow a menu: generale, ripristino, notifiche, speaker, testi, priorità."""
 
     @property
     def _current(self) -> dict[str, Any]:
@@ -393,7 +440,14 @@ class AvoidBlackoutOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         return self.async_show_menu(
             step_id="init",
-            menu_options=["general", "restore", "notifications", "reorder"],
+            menu_options=[
+                "general",
+                "restore",
+                "notifications",
+                "speakers",
+                "messages",
+                "reorder",
+            ],
         )
 
     async def async_step_general(self, user_input: dict[str, Any] | None = None):
@@ -450,6 +504,61 @@ class AvoidBlackoutOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(
             step_id="notifications",
             data_schema=_notify_schema(self.hass, self._current),
+        )
+
+    async def async_step_speakers(self, user_input: dict[str, Any] | None = None):
+        """Smart speaker che leggono le frasi brevi."""
+        errors: dict[str, str] = {}
+        cfg = self._current
+        if user_input is not None:
+            user_input = {
+                CONF_SPEAKER_ENTITIES: user_input.get(CONF_SPEAKER_ENTITIES, []),
+                CONF_TTS_ENTITY: user_input.get(CONF_TTS_ENTITY),
+                CONF_SPEAKER_SERVICES: user_input.get(CONF_SPEAKER_SERVICES, []),
+            }
+            needs_tts = any(
+                entity_id.startswith("media_player.")
+                and not uses_alexa_media(self.hass, entity_id)
+                for entity_id in user_input[CONF_SPEAKER_ENTITIES]
+            )
+            if not needs_tts or user_input[CONF_TTS_ENTITY]:
+                return self._save(user_input)
+            errors[CONF_TTS_ENTITY] = ERROR_TTS_REQUIRED
+            cfg = {**cfg, **user_input}
+        return self.async_show_form(
+            step_id="speakers", data_schema=_speakers_schema(self.hass, cfg), errors=errors
+        )
+
+    async def async_step_messages(self, user_input: dict[str, Any] | None = None):
+        """Testi personalizzati; un segnaposto errato viene segnalato qui, non all'invio."""
+        errors: dict[str, str] = {}
+        cfg = self._current
+        if user_input is not None:
+            user_input = {key: (user_input.get(key) or "").strip() for key in _MESSAGE_FIELDS}
+            errors = {
+                key: ERROR_INVALID_PLACEHOLDER
+                for key, event in _MESSAGE_FIELDS.items()
+                if not message_is_valid(event, user_input[key])
+            }
+            if not errors:
+                return self._save(user_input)
+            cfg = user_input
+        return self.async_show_form(
+            step_id="messages",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        key, description={"suggested_value": cfg.get(key) or ""}
+                    ): selector.TextSelector(selector.TextSelectorConfig(multiline=True))
+                    for key in _MESSAGE_FIELDS
+                }
+            ),
+            errors=errors,
+            # Le graffe non si possono scrivere nelle traduzioni: sarebbero sostituite
+            description_placeholders={
+                f"{event}_fields": " ".join(f"`{{{name}}}`" for name in names)
+                for event, names in MESSAGE_PLACEHOLDERS.items()
+            },
         )
 
     async def async_step_reorder(self, user_input: dict[str, Any] | None = None):

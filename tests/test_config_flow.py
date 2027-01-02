@@ -77,7 +77,7 @@ async def test_options_flow_menu_restore(hass: HomeAssistant, setup_integration)
     entry = await setup_integration()
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == FlowResultType.MENU
-    assert set(result["menu_options"]) == {"general", "restore", "notifications", "reorder"}
+    assert set(result["menu_options"]) == {"general", "restore", "notifications", "speakers", "messages", "reorder"}
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": "restore"}

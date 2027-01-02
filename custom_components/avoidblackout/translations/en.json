@@ -97,6 +97,8 @@
                     "general": "General (sensors, threshold, devices)",
                     "restore": "Automatic restore",
                     "notifications": "Notifications",
+                    "speakers": "Smart speakers",
+                    "messages": "Notification texts",
                     "reorder": "Reorder device priority"
                 }
             },
@@ -152,6 +154,32 @@
                     "notify_on_restore": "Also send a notification when a load is turned back on."
                 }
             },
+            "speakers": {
+                "title": "Smart speakers",
+                "description": "Speakers read short sentences, e.g. \"Boiler turned off, consumption is too high.\". If a speaker is already among the notify services in Notifications, remove it there, otherwise it also reads the long text.",
+                "data": {
+                    "speaker_entities": "Speakers",
+                    "tts_entity": "Voice engine",
+                    "speaker_services": "Notify services"
+                },
+                "data_description": {
+                    "speaker_entities": "Media players (Google, Sonos, Alexa Media Player…) or notify entities that speak.",
+                    "tts_entity": "Home Assistant text-to-speech. Needed for media players, except Alexa Media Player ones.",
+                    "speaker_services": "Optional: notify services of speakers that are not listed as entities."
+                }
+            },
+            "messages": {
+                "title": "Notification texts",
+                "description": "Leave a field empty to use the default text. Available placeholders:\n\n- Turned off: {shed_fields}\n- Turned back on: {restored_fields}\n- Restore suspended: {blocked_fields}",
+                "data": {
+                    "speaker_message_shed": "Speaker: load turned off",
+                    "speaker_message_restored": "Speaker: load turned back on",
+                    "speaker_message_blocked": "Speaker: restore suspended",
+                    "message_shed": "Notification: load turned off",
+                    "message_restored": "Notification: load turned back on",
+                    "message_blocked": "Notification: restore suspended"
+                }
+            },
             "reorder": {
                 "title": "Reorder priority",
                 "description": "Assign a position to each device. The device in position 0 is turned off first.\nYou have {count} devices to assign."
@@ -166,7 +194,9 @@
             "unknown": "Unknown error.",
             "invalid_input": "Invalid input.",
             "duplicate_device": "A device is selected more than once.",
-            "missing_devices": "All devices must be assigned."
+            "missing_devices": "All devices must be assigned.",
+            "tts_required": "Choose a voice engine: the selected media players need it.",
+            "invalid_placeholder": "Invalid placeholder for this text. Use only the ones listed above."
         }
     },
     "selector": {
