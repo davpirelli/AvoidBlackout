@@ -1,4 +1,5 @@
 import './scss/main.scss'
+import { startPowerWave } from './power-wave.js'
 
 // Preferenza di sistema: animazioni ridotte
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -42,25 +43,51 @@ const revealObserver = new IntersectionObserver((entries) => {
 
 revealElements.forEach(el => revealObserver.observe(el))
 
-// ─── Tilt Effect on Feature Cards ───────────────────────
+// ─── Luce e inclinazione delle card ─────────────────────
 document.querySelectorAll('[data-tilt]').forEach(card => {
-  card.addEventListener('mousemove', (e) => {
+  card.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return
     const rect = card.getBoundingClientRect()
-    const x = (e.clientX - rect.left) / rect.width - 0.5
-    const y = (e.clientY - rect.top) / rect.height - 0.5
+    const x = (e.clientX - rect.left) / rect.width
+    const y = (e.clientY - rect.top) / rect.height
+    card.style.setProperty('--mx', `${x * 100}%`)
+    card.style.setProperty('--my', `${y * 100}%`)
+    if (reducedMotion) return
 
     card.style.transform = `
       perspective(800px)
-      rotateX(${-y * 8}deg)
-      rotateY(${x * 8}deg)
+      rotateX(${(0.5 - y) * 8}deg)
+      rotateY(${(x - 0.5) * 8}deg)
       translateY(-4px)
     `
   })
 
-  card.addEventListener('mouseleave', () => {
+  card.addEventListener('pointerleave', () => {
     card.style.transform = ''
   })
 })
+
+// ─── Screenshot ingranditi ──────────────────────────────
+const lightbox = document.getElementById('lightbox')
+
+document.querySelectorAll('.feature-card__media').forEach(link => {
+  link.addEventListener('click', (e) => {
+    // Ctrl, Cmd e Maiusc mantengono l'apertura in una nuova scheda
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return
+    e.preventDefault()
+    const preview = link.querySelector('img')
+    const image = lightbox.querySelector('img')
+    image.src = preview.src
+    image.alt = preview.alt
+    lightbox.showModal()
+  })
+})
+
+// Un clic in qualsiasi punto chiude; Esc è gestito dal browser
+lightbox.addEventListener('click', () => lightbox.close())
+
+// ─── Onda dei consumi ───────────────────────────────────
+startPowerWave(document.getElementById('heroWave'), reducedMotion)
 
 // ─── Hero Particles ─────────────────────────────────────
 function createParticles() {

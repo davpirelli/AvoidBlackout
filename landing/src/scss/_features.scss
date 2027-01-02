@@ -66,6 +66,7 @@
   // Anteprima ritagliata dall'alto: il clic apre l'immagine intera
   &__media {
     display: block;
+    cursor: zoom-in;
     aspect-ratio: 16 / 11;
     border-radius: 12px;
     overflow: hidden;
@@ -93,15 +94,87 @@
     color: $color-text-muted;
   }
 
+  // Luce che segue il mouse: --mx e --my sono impostate da main.js
   &__glow {
     position: absolute;
-    top: -50%;
-    left: -50%;
-    width: 200%;
-    height: 200%;
-    background: radial-gradient(circle at center, rgba($color-primary, 0.04) 0%, transparent 60%);
+    inset: 0;
+    background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), rgba($color-primary, 0.12), transparent 70%);
     opacity: 0;
     transition: opacity 0.5s;
     pointer-events: none;
+    border-radius: inherit;
+
+    // Bordo illuminato solo vicino al mouse
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      padding: 1px;
+      border-radius: inherit;
+      background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), $color-primary, transparent 70%);
+      mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    }
   }
+}
+
+// Gli screenshot si raddrizzano mentre entrano nella pagina
+.features__grid--wide .feature-card[data-reveal]:not(.revealed) {
+  transform: perspective(1000px) rotateX(24deg) translateY(80px) scale(0.94);
+}
+
+.features__grid--wide .feature-card[data-reveal] {
+  transition-duration: 0.9s;
+
+  // Inclinazione reattiva una volta visibile
+  &:hover {
+    transition-duration: 0.3s;
+  }
+}
+
+.lightbox {
+  margin: auto;
+  max-width: min(94vw, 1000px);
+  max-height: 92vh;
+  border: 1px solid rgba($color-primary, 0.25);
+  border-radius: 16px;
+  background: $color-surface;
+  box-shadow: 0 0 80px rgba($color-primary, 0.2);
+
+  &[open] {
+    animation: lightbox-in 0.35s $ease-out-expo;
+  }
+
+  &::backdrop {
+    background: rgba($color-bg, 0.85);
+    backdrop-filter: blur(8px);
+  }
+
+  img {
+    display: block;
+    max-width: 100%;
+    max-height: calc(92vh - 2px);
+    height: auto;
+  }
+
+  &__close {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: 12px;
+    background: rgba($color-bg, 0.8);
+    color: $color-text;
+    font-size: 1rem;
+    cursor: pointer;
+
+    &:hover {
+      color: $color-primary;
+    }
+  }
+}
+
+@keyframes lightbox-in {
+  from { opacity: 0; transform: scale(0.92); }
 }
