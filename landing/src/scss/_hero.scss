@@ -1,0 +1,142 @@
+@use 'variables' as *;
+
+.hero {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 120px clamp(24px, 5vw, 60px) 80px;
+  overflow: hidden;
+  z-index: 1;
+
+  &__particles {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  &__content {
+    position: relative;
+    z-index: 2;
+    text-align: center;
+    max-width: 900px;
+  }
+
+  &__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 20px;
+    border-radius: 100px;
+    background: rgba($color-primary, 0.08);
+    border: 1px solid rgba($color-primary, 0.15);
+    font-family: $font-mono;
+    font-size: 0.78rem;
+    color: $color-primary;
+    margin-bottom: 2rem;
+  }
+
+  &__title {
+    margin-bottom: 1.5rem;
+
+    &-line {
+      display: block;
+      font-size: clamp(2.5rem, 7vw, 5.5rem);
+      font-weight: 700;
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+
+      &--accent {
+        color: $color-primary;
+        font-size: clamp(3rem, 9vw, 7rem);
+        text-shadow: 0 0 60px rgba($color-primary, 0.3);
+      }
+    }
+  }
+
+  &__subtitle {
+    font-size: clamp(1rem, 2vw, 1.2rem);
+    line-height: 1.7;
+    color: $color-text-muted;
+    max-width: 600px;
+    margin: 0 auto 2.5rem;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  &__stats {
+    display: flex;
+    justify-content: center;
+    gap: 48px;
+    margin-top: 4rem;
+    padding-top: 2rem;
+    border-top: 1px solid rgba($color-text, 0.06);
+
+    @media (max-width: 480px) {
+      gap: 24px;
+    }
+  }
+
+  &__stat {
+    text-align: center;
+
+    &-value {
+      display: block;
+      font-family: $font-mono;
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: $color-primary;
+      margin-bottom: 4px;
+    }
+
+    &-label {
+      font-size: 0.75rem;
+      color: $color-text-dim;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+  }
+
+  &__scroll-indicator {
+    position: absolute;
+    bottom: 40px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    opacity: 0.4;
+    transition: opacity 0.3s;
+
+    &:hover {
+      opacity: 0.8;
+    }
+
+    span {
+      font-family: $font-mono;
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: $color-text-muted;
+    }
+  }
+
+  &__scroll-line {
+    width: 1px;
+    height: 40px;
+    background: linear-gradient(to bottom, $color-primary, transparent);
+    animation: scroll-pulse 2s ease-in-out infinite;
+  }
+}
+
+@keyframes scroll-pulse {
+  0%, 100% { opacity: 0.3; transform: scaleY(0.6); }
+  50% { opacity: 1; transform: scaleY(1); }
+}

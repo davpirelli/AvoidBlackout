@@ -13,3 +13,7 @@ dev/README.md
 __pycache__/
 .pytest_cache/
 dev/.ha_token
+
+# Landing (Vite)
+landing/node_modules/
+landing/dist/

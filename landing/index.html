@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AvoidBlackout - Gestione intelligente dei carichi per Home Assistant</title>
+  <meta name="description" content="Integrazione per Home Assistant che controlla i consumi in tempo reale e spegne i carichi meno importanti prima che salti la corrente. Disponibile nel Marketplace." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="AvoidBlackout per Home Assistant" />
+  <meta property="og:description" content="Integrazione per Home Assistant che controlla i consumi in tempo reale e spegne i carichi meno importanti prima che salti la corrente. Disponibile nel Marketplace." />
+  <meta name="theme-color" content="#0a0a0f" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+</head>
+<body>
+
+  <!-- Floating power counter -->
+  <div class="floating-counter" id="floatingCounter">
+    <div class="floating-counter__inner">
+      <i class="bi bi-lightning-charge-fill"></i>
+      <span id="floatingValue">0</span><small>W</small>
+    </div>
+  </div>
+
+  <!-- Cursor follower -->
+  <div class="cursor-glow" id="cursorGlow"></div>
+
+  <!-- Floating grid background -->
+  <div class="grid-bg" id="gridBg"></div>
+
+  <!-- Navigation -->
+  <nav class="nav" id="nav">
+    <div class="nav__logo">
+      <i class="bi bi-lightning-charge-fill"></i>
+      <span>AvoidBlackout</span>
+    </div>
+    <div class="nav__links">
+      <a href="#features">Funzioni</a>
+      <a href="#panel">Pannello</a>
+      <a href="#how-it-works">Come funziona</a>
+      <a href="#entities">Entità</a>
+      <a href="#contributors">Contributor</a>
+      <a href="https://github.com/davpirelli/AvoidBlackout" target="_blank" rel="noopener" class="nav__cta">
+        <i class="bi bi-github"></i> GitHub
+      </a>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <section class="hero" id="hero">
+    <div class="hero__particles" id="heroParticles"></div>
+
+    <div class="hero__content">
+      <div class="hero__badge" data-reveal>
+        <i class="bi bi-shop"></i> Ora nel Marketplace di Home Assistant
+      </div>
+
+      <h1 class="hero__title" lang="en" data-reveal data-reveal-delay="100">
+        <span class="hero__title-line">Stop the</span>
+        <span class="hero__title-line hero__title-line--accent">
+          <span class="glitch" data-text="Blackout">Blackout</span>
+        </span>
+        <span class="hero__title-line">before it starts.</span>
+      </h1>
+
+      <p class="hero__subtitle" data-reveal data-reveal-delay="200">
+        Monitoraggio intelligente in tempo reale dei consumi elettrici.<br />
+        Spegne i carichi meno importanti prima che salti il salvavita, poi li riaccende.
+      </p>
+
+      <div class="hero__actions" data-reveal data-reveal-delay="300">
+        <a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=davpirelli&amp;repository=AvoidBlackout&amp;category=integration" target="_blank" rel="noopener" class="btn btn--primary">
+          <i class="bi bi-download"></i> Installa dal Marketplace
+        </a>
+        <a href="#how-it-works" class="btn btn--ghost">
+          <i class="bi bi-play-circle"></i> Scopri come funziona
+        </a>
+      </div>
+
+      <div class="hero__stats" data-reveal data-reveal-delay="400">
+        <div class="hero__stat">
+          <span class="hero__stat-value">100-10000 W</span>
+          <span class="hero__stat-label">Soglia</span>
+        </div>
+        <div class="hero__stat">
+          <span class="hero__stat-value">5-300 s</span>
+          <span class="hero__stat-label">Attesa</span>
+        </div>
+        <div class="hero__stat">
+          <span class="hero__stat-value">IT / EN</span>
+          <span class="hero__stat-label">Lingue</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hero__scroll-indicator" id="scrollIndicator">
+      <div class="hero__scroll-line"></div>
+      <span>scorri</span>
+    </div>
+  </section>
+
+  <!-- Power Visualization Section -->
+  <section class="power-viz" id="powerViz">
+    <div class="power-viz__canvas" id="powerCanvas"></div>
+    <div class="power-viz__content">
+      <div class="power-viz__meter">
+        <div class="power-viz__meter-fill" id="meterFill"></div>
+      </div>
+      <div class="power-viz__meter-label">
+        <span id="meterValue">0</span>W / <span id="meterMax">3300</span>W
+      </div>
+      <p class="power-viz__text" data-reveal>
+        Quando il consumo supera la soglia, AvoidBlackout interviene automaticamente.
+      </p>
+
+      <div class="power-viz__status" id="powerStatus">
+        <div class="power-viz__status-alert" id="statusAlert">
+          <i class="bi bi-exclamation-triangle-fill"></i>
+          <span>Sovraccarico rilevato! Spengo i carichi meno importanti...</span>
+        </div>
+        <div class="power-viz__badges" id="shedBadges">
+          <div class="power-viz__badge" data-device="phon">
+            <i class="bi bi-power"></i>
+            <span>Phon</span>
+            <small>600W</small>
+          </div>
+          <div class="power-viz__badge" data-device="forno">
+            <i class="bi bi-power"></i>
+            <span>Forno</span>
+            <small>1200W</small>
+          </div>
+        </div>
+        <div class="power-viz__status-ok" id="statusOk">
+          <i class="bi bi-shield-check"></i>
+          <span>Consumo stabilizzato. Casa protetta.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features Section -->
+  <section class="features" id="features">
+    <div class="features__header">
+      <span class="section-tag" data-reveal>Funzioni</span>
+      <h2 class="section-title" data-reveal data-reveal-delay="100">
+        Tutto sotto <span class="text-accent">controllo</span>.
+      </h2>
+    </div>
+
+    <div class="features__grid">
+      <div class="feature-card" data-reveal data-tilt>
+        <div class="feature-card__icon">
+          <i class="bi bi-activity"></i>
+        </div>
+        <h3 class="feature-card__title">Protezione attiva</h3>
+        <p class="feature-card__desc">Controlla i sensori di potenza in tempo reale e interviene prima che salti il salvavita.</p>
+        <div class="feature-card__glow"></div>
+      </div>
+
+      <div class="feature-card" data-reveal data-reveal-delay="100" data-tilt>
+        <div class="feature-card__icon">
+          <i class="bi bi-sort-numeric-down"></i>
+        </div>
+        <h3 class="feature-card__title">Priorità decise da te</h3>
+        <p class="feature-card__desc">Scegli cosa si spegne per primo. I dispositivi più importanti restano accesi più a lungo.</p>
+        <div class="feature-card__glow"></div>
+      </div>
+
+      <div class="feature-card" data-reveal data-reveal-delay="200" data-tilt>
+        <div class="feature-card__icon">
+          <i class="bi bi-clock-history"></i>
+        </div>
+        <h3 class="feature-card__title">Niente falsi allarmi</h3>
+        <p class="feature-card__desc">Un’attesa configurabile ignora i picchi momentanei, come lo spunto di un compressore.</p>
+        <div class="feature-card__glow"></div>
+      </div>
+
+      <div class="feature-card" data-reveal data-tilt>
+        <div class="feature-card__icon">
+          <i class="bi bi-arrow-counterclockwise"></i>
+        </div>
+        <h3 class="feature-card__title">Ripristino automatico</h3>
+        <p class="feature-card__desc">Riaccende i carichi dopo un tempo fisso oppure quando c’è abbastanza margine, senza continui accendi e spegni.</p>
+        <div class="feature-card__glow"></div>
+      </div>
+
+      <div class="feature-card" data-reveal data-reveal-delay="100" data-tilt>
+        <div class="feature-card__icon">
+          <i class="bi bi-bell"></i>
+        </div>
+        <h3 class="feature-card__title">Notifiche</h3>
+        <p class="feature-card__desc">Sul telefono o in Home Assistant: cosa è stato spento, perché e quando è tornato acceso.</p>
+        <div class="feature-card__glow"></div>
+      </div>
+
+      <div class="feature-card" data-reveal data-reveal-delay="200" data-tilt>
+        <div class="feature-card__icon">
+          <i class="bi bi-megaphone"></i>
+        </div>
+        <h3 class="feature-card__title">Smart speaker</h3>
+        <p class="feature-card__desc">Frasi brevi lette da Google, Sonos o Alexa Media Player. I testi si possono personalizzare.</p>
+        <div class="feature-card__glow"></div>
+      </div>
+
+      <div class="feature-card" data-reveal data-tilt>
+        <div class="feature-card__icon">
+          <i class="bi bi-card-checklist"></i>
+        </div>
+        <h3 class="feature-card__title">Card per la dashboard</h3>
+        <p class="feature-card__desc">Mostra i carichi spenti e il prossimo ripristino. Li riaccendi con un tocco.</p>
+        <div class="feature-card__glow"></div>
+      </div>
+
+      <div class="feature-card" data-reveal data-reveal-delay="100" data-tilt>
+        <div class="feature-card__icon">
+          <i class="bi bi-diagram-3"></i>
+        </div>
+        <h3 class="feature-card__title">Pronta per le automazioni</h3>
+        <p class="feature-card__desc">Trigger dispositivo, eventi e sensori da usare nelle tue automazioni.</p>
+        <div class="feature-card__glow"></div>
+      </div>
+
+      <div class="feature-card" data-reveal data-reveal-delay="200" data-tilt>
+        <div class="feature-card__icon">
+          <i class="bi bi-bug"></i>
+        </div>
+        <h3 class="feature-card__title">Modalità test</h3>
+        <p class="feature-card__desc">Simula un sovraccarico senza spegnere davvero i dispositivi.</p>
+        <div class="feature-card__glow"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Panel Section -->
+  <section class="features" id="panel">
+    <div class="features__header">
+      <span class="section-tag" data-reveal>Novità 1.7</span>
+      <h2 class="section-title" data-reveal data-reveal-delay="100">
+        Scopri cosa fa saltare <span class="text-accent">la corrente</span>.
+      </h2>
+    </div>
+
+    <div class="features__grid features__grid--wide">
+      <div class="feature-card" data-reveal>
+        <a class="feature-card__media" href="./img/panel-log.png" target="_blank" rel="noopener" aria-label="Ingrandisci: Registro">
+          <img src="./img/panel-log.png" width="1720" height="1640" loading="lazy" alt="Registro dei sovraccarichi con causa probabile, grafico della potenza e dispositivi accesi" />
+        </a>
+        <h3 class="feature-card__title"><i class="bi bi-journal-text text-primary"></i> Registro</h3>
+        <p class="feature-card__desc">Per ogni sovraccarico: causa probabile, cosa era acceso, quanto consumava e cosa è stato spento. Segnala anche i possibili blackout.</p>
+      </div>
+
+      <div class="feature-card" data-reveal data-reveal-delay="100">
+        <a class="feature-card__media" href="./img/panel-statistics.png" target="_blank" rel="noopener" aria-label="Ingrandisci: Statistiche">
+          <img src="./img/panel-statistics.png" width="1720" height="2042" loading="lazy" alt="Statistiche con cause, carichi spenti e mappa per giorno e ora" />
+        </a>
+        <h3 class="feature-card__title"><i class="bi bi-bar-chart text-primary"></i> Statistiche</h3>
+        <p class="feature-card__desc">Le cause più frequenti, i carichi spenti più spesso e i giorni e le ore più critici.</p>
+      </div>
+
+      <div class="feature-card" data-reveal>
+        <a class="feature-card__media" href="./img/panel-priority.png" target="_blank" rel="noopener" aria-label="Ingrandisci: Priorità">
+          <img src="./img/panel-priority.png" width="1720" height="1136" loading="lazy" alt="Elenco dei dispositivi in ordine di spegnimento" />
+        </a>
+        <h3 class="feature-card__title"><i class="bi bi-list-ol text-primary"></i> Priorità</h3>
+        <p class="feature-card__desc">Trascini i dispositivi per cambiare l’ordine di spegnimento e scegli quali riaccendere solo a mano.</p>
+      </div>
+
+      <div class="feature-card" data-reveal data-reveal-delay="100">
+        <a class="feature-card__media" href="./img/panel-thresholds.png" target="_blank" rel="noopener" aria-label="Ingrandisci: Soglie">
+          <img src="./img/panel-thresholds.png" width="1720" height="1650" loading="lazy" alt="Grafico dei consumi delle ultime 24 ore con soglia trascinabile" />
+        </a>
+        <h3 class="feature-card__title"><i class="bi bi-sliders2 text-primary"></i> Soglie</h3>
+        <p class="feature-card__desc">Trascini la soglia sui consumi delle ultime 24 ore e vedi quante volte AvoidBlackout sarebbe intervenuto.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- How it works -->
+  <section class="timeline" id="how-it-works">
+    <div class="timeline__header">
+      <span class="section-tag" data-reveal>Come funziona</span>
+      <h2 class="section-title" data-reveal data-reveal-delay="100">
+        Quattro passaggi. <span class="text-accent">Zero blackout.</span>
+      </h2>
+    </div>
+
+    <div class="timeline__track">
+      <div class="timeline__line" id="timelineLine"></div>
+
+      <div class="timeline__step" data-reveal>
+        <div class="timeline__step-number">01</div>
+        <div class="timeline__step-content">
+          <h3><i class="bi bi-speedometer2"></i> Misura</h3>
+          <p>Legge di continuo i sensori di potenza che hai scelto e ne somma i watt.</p>
+        </div>
+      </div>
+
+      <div class="timeline__step" data-reveal data-reveal-delay="150">
+        <div class="timeline__step-number">02</div>
+        <div class="timeline__step-content">
+          <h3><i class="bi bi-exclamation-triangle"></i> Verifica</h3>
+          <p>Se il consumo supera la soglia, aspetta il tempo che hai impostato per escludere un picco momentaneo.</p>
+        </div>
+      </div>
+
+      <div class="timeline__step" data-reveal data-reveal-delay="300">
+        <div class="timeline__step-number">03</div>
+        <div class="timeline__step-content">
+          <h3><i class="bi bi-power"></i> Spegne</h3>
+          <p>Spegne i dispositivi uno alla volta, nell’ordine che hai deciso, finché il consumo torna sotto la soglia.</p>
+        </div>
+      </div>
+
+      <div class="timeline__step" data-reveal data-reveal-delay="450">
+        <div class="timeline__step-number">04</div>
+        <div class="timeline__step-content">
+          <h3><i class="bi bi-arrow-counterclockwise"></i> Ripristina</h3>
+          <p>Quando c’è di nuovo margine riaccende i carichi, a partire dal più importante. Oppure lo fai tu dalla card.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Entities Section -->
+  <section class="entities" id="entities">
+    <div class="entities__header">
+      <span class="section-tag" data-reveal>Entità e servizi</span>
+      <h2 class="section-title" data-reveal data-reveal-delay="100">
+        Integrazione <span class="text-accent">completa</span>.
+      </h2>
+    </div>
+
+    <div class="entities__grid">
+      <div class="entity-card entity-card--sensor" data-reveal>
+        <div class="entity-card__type">sensor</div>
+        <code class="entity-card__id">sensor.avoidblackout_status</code>
+        <p class="entity-card__desc">Stato del sistema, con potenza attuale, soglia e ultimo sovraccarico</p>
+      </div>
+
+      <div class="entity-card entity-card--sensor" data-reveal data-reveal-delay="100">
+        <div class="entity-card__type">sensor</div>
+        <code class="entity-card__id">sensor.avoidblackout_shed_loads</code>
+        <p class="entity-card__desc">Numero e nomi dei carichi spenti</p>
+      </div>
+
+      <div class="entity-card entity-card--sensor" data-reveal data-reveal-delay="200">
+        <div class="entity-card__type">binary sensor</div>
+        <code class="entity-card__id">binary_sensor.avoidblackout_overload</code>
+        <p class="entity-card__desc">Acceso quando il consumo supera la soglia</p>
+      </div>
+
+      <div class="entity-card entity-card--sensor" data-reveal>
+        <div class="entity-card__type">event</div>
+        <code class="entity-card__id">event.avoidblackout_activity</code>
+        <p class="entity-card__desc">Carico spento o riacceso, sovraccarico iniziato o finito</p>
+      </div>
+
+      <div class="entity-card" data-reveal data-reveal-delay="100">
+        <div class="entity-card__type">number</div>
+        <code class="entity-card__id">number.avoidblackout_max_threshold</code>
+        <p class="entity-card__desc">Soglia massima di potenza (100-10000 W)</p>
+      </div>
+
+      <div class="entity-card" data-reveal data-reveal-delay="200">
+        <div class="entity-card__type">number</div>
+        <code class="entity-card__id">number.avoidblackout_debounce_time</code>
+        <p class="entity-card__desc">Attesa prima di intervenire (5-300 s)</p>
+      </div>
+
+      <div class="entity-card" data-reveal>
+        <div class="entity-card__type">select</div>
+        <code class="entity-card__id">select.avoidblackout_restore_mode</code>
+        <p class="entity-card__desc">Ripristino: disattivato, a tempo o intelligente</p>
+      </div>
+
+      <div class="entity-card entity-card--service" data-reveal data-reveal-delay="100">
+        <div class="entity-card__type">service</div>
+        <code class="entity-card__id">avoidblackout.restore_loads</code>
+        <p class="entity-card__desc">Riaccende subito tutti i carichi spenti, o solo quelli indicati</p>
+      </div>
+
+      <div class="entity-card entity-card--service" data-reveal data-reveal-delay="200">
+        <div class="entity-card__type">service</div>
+        <code class="entity-card__id">avoidblackout.simulate_overload</code>
+        <p class="entity-card__desc">Simula un sovraccarico (richiede la modalità test)</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Contributors Section -->
+  <section class="features" id="contributors">
+    <div class="features__header">
+      <span class="section-tag" data-reveal>Contributor</span>
+      <h2 class="section-title" data-reveal data-reveal-delay="100">
+        Chi la <span class="text-accent">costruisce</span>.
+      </h2>
+    </div>
+
+    <div class="features__grid">
+      <a class="feature-card" href="https://github.com/davpirelli" target="_blank" rel="noopener" data-reveal>
+        <img class="feature-card__icon" src="https://github.com/davpirelli.png?size=104" width="52" height="52" loading="lazy" alt="" />
+        <h3 class="feature-card__title">@davpirelli</h3>
+        <p class="feature-card__desc">Ideazione, sviluppo e manutenzione del progetto.</p>
+      </a>
+
+      <a class="feature-card" href="https://github.com/MazzMat" target="_blank" rel="noopener" data-reveal data-reveal-delay="100">
+        <img class="feature-card__icon" src="https://github.com/MazzMat.png?size=104" width="52" height="52" loading="lazy" alt="" />
+        <h3 class="feature-card__title">@MazzMat</h3>
+        <p class="feature-card__desc">Ripristino automatico, notifiche, trigger e nuove entità, card, test e gestione dei sensori non disponibili.</p>
+      </a>
+
+      <a class="feature-card" href="https://github.com/davpirelli/AvoidBlackout/issues" target="_blank" rel="noopener" data-reveal>
+        <div class="feature-card__icon">
+          <i class="bi bi-plus-lg"></i>
+        </div>
+        <h3 class="feature-card__title">Partecipa anche tu</h3>
+        <p class="feature-card__desc">Segnala un problema, proponi un’idea o apri una pull request su GitHub.</p>
+      </a>
+    </div>
+  </section>
+
+  <!-- CTA Section -->
+  <section class="cta" id="cta">
+    <div class="cta__bg" id="ctaBg"></div>
+    <div class="cta__content">
+      <h2 class="cta__title" data-reveal>
+        Pronto a dire addio ai <span class="glitch" data-text="blackout">blackout</span>?
+      </h2>
+      <p class="cta__subtitle" data-reveal data-reveal-delay="100">
+        In Home Assistant apri Impostazioni &rarr; Marketplace e cerca AvoidBlackout.<br />
+        Il Marketplace è incluso da Home Assistant 2026.11. Con le versioni precedenti, dalla 2024.12, usa HACS.
+      </p>
+      <div class="hero__actions" data-reveal data-reveal-delay="200">
+        <a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=davpirelli&amp;repository=AvoidBlackout&amp;category=integration" target="_blank" rel="noopener" class="btn btn--primary btn--large">
+          <i class="bi bi-download"></i> Apri nel Marketplace
+        </a>
+        <a href="https://github.com/davpirelli/AvoidBlackout" target="_blank" rel="noopener" class="btn btn--ghost btn--large">
+          <i class="bi bi-github"></i> Vedi su GitHub
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="footer__content">
+      <div class="footer__logo">
+        <i class="bi bi-lightning-charge-fill"></i> AvoidBlackout
+      </div>
+      <div class="footer__links">
+        <a href="https://github.com/davpirelli/AvoidBlackout" target="_blank" rel="noopener" aria-label="Repository GitHub"><i class="bi bi-github"></i></a>
+        <a href="https://github.com/davpirelli/AvoidBlackout/releases" target="_blank" rel="noopener" aria-label="Versioni"><i class="bi bi-tag"></i></a>
+        <a href="https://github.com/davpirelli/AvoidBlackout/issues" target="_blank" rel="noopener" aria-label="Segnala un problema"><i class="bi bi-bug"></i></a>
+      </div>
+      <p class="footer__copy">Licenza MIT &middot; Progetto della community, non affiliato a Home Assistant</p>
+    </div>
+  </footer>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

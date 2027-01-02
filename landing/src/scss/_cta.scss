@@ -1,0 +1,92 @@
+@use 'variables' as *;
+
+.cta {
+  position: relative;
+  padding: $section-padding clamp(24px, 5vw, 60px);
+  text-align: center;
+  z-index: 1;
+  overflow: hidden;
+
+  &__bg {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse at 30% 50%, rgba($color-primary, 0.08) 0%, transparent 60%),
+      radial-gradient(ellipse at 70% 50%, rgba($color-accent, 0.06) 0%, transparent 60%);
+    z-index: 0;
+  }
+
+  &__content {
+    position: relative;
+    z-index: 1;
+    max-width: 700px;
+    margin: 0 auto;
+  }
+
+  &__title {
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    margin-bottom: 1.2rem;
+  }
+
+  &__subtitle {
+    font-size: 1.05rem;
+    line-height: 1.7;
+    color: $color-text-muted;
+    margin-bottom: 2.5rem;
+  }
+}
+
+.footer {
+  position: relative;
+  z-index: 1;
+  padding: 40px clamp(24px, 5vw, 60px);
+  border-top: 1px solid rgba($color-text, 0.05);
+
+  &__content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    max-width: 1100px;
+    margin: 0 auto;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  &__logo {
+    font-weight: 700;
+    font-size: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    i {
+      color: $color-primary;
+    }
+  }
+
+  &__links {
+    display: flex;
+    gap: 20px;
+
+    a {
+      color: $color-text-muted;
+      font-size: 1.2rem;
+      transition: color 0.3s;
+
+      &:hover {
+        color: $color-primary;
+      }
+    }
+  }
+
+  &__copy {
+    font-size: 0.8rem;
+    color: $color-text-dim;
+    width: 100%;
+    text-align: center;
+    margin-top: 8px;
+  }
+}

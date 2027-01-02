@@ -1,0 +1,76 @@
+@use 'variables' as *;
+
+.entities {
+  position: relative;
+  padding: $section-padding clamp(24px, 5vw, 60px);
+  z-index: 1;
+
+  &__header {
+    text-align: center;
+    margin-bottom: 4rem;
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: 20px;
+    max-width: 1000px;
+    margin: 0 auto;
+  }
+}
+
+.entity-card {
+  padding: 28px;
+  background: $color-surface;
+  border: 1px solid rgba($color-text, 0.05);
+  border-radius: 16px;
+  transition: all 0.3s $ease-out-expo;
+
+  &:hover {
+    border-color: rgba($color-primary, 0.15);
+    transform: translateY(-2px);
+  }
+
+  &__type {
+    display: inline-block;
+    font-family: $font-mono;
+    font-size: 0.7rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    padding: 3px 10px;
+    border-radius: 6px;
+    margin-bottom: 12px;
+
+    // Color coding by entity type
+    background: rgba($color-primary, 0.1);
+    color: $color-primary;
+  }
+
+  // Service cards get accent color
+  &--service &__type {
+    background: rgba($color-accent, 0.1);
+    color: $color-accent;
+  }
+
+  // Sensor and event cards get warning color
+  &--sensor &__type {
+    background: rgba($color-warning, 0.1);
+    color: $color-warning;
+  }
+
+  &__id {
+    display: block;
+    font-family: $font-mono;
+    font-size: 0.74rem;
+    color: $color-text;
+    margin-bottom: 10px;
+    overflow-wrap: anywhere;
+  }
+
+  &__desc {
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: $color-text-muted;
+  }
+}

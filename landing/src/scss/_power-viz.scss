@@ -1,0 +1,227 @@
+@use 'variables' as *;
+
+// Floating counter fixed in viewport
+.floating-counter {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 99;
+  opacity: 0;
+  transform: translateY(-20px) scale(0.8);
+  transition: all 0.5s $ease-out-expo;
+  pointer-events: none;
+
+  &.visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  &__inner {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 20px;
+    border-radius: 12px;
+    background: rgba($color-bg, 0.85);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba($color-text, 0.08);
+    font-family: $font-mono;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: $color-text;
+    transition: border-color 0.3s, box-shadow 0.3s;
+
+    i {
+      color: $color-primary;
+      font-size: 1rem;
+    }
+
+    small {
+      color: $color-text-muted;
+      font-size: 0.8rem;
+      font-weight: 400;
+    }
+  }
+
+  &.danger .floating-counter__inner {
+    border-color: rgba($color-accent, 0.4);
+    box-shadow: 0 0 20px rgba($color-accent, 0.15);
+    color: $color-accent;
+
+    i { color: $color-accent; }
+  }
+
+  &.safe .floating-counter__inner {
+    border-color: rgba($color-success, 0.4);
+    box-shadow: 0 0 20px rgba($color-success, 0.15);
+    color: $color-success;
+
+    i { color: $color-success; }
+  }
+}
+
+.power-viz {
+  position: relative;
+  padding: $section-padding clamp(24px, 5vw, 60px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50vh;
+  z-index: 1;
+
+  &__canvas {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  &__content {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 700px;
+    text-align: center;
+  }
+
+  &__meter {
+    position: relative;
+    width: 100%;
+    height: 8px;
+    background: $color-surface;
+    border-radius: 100px;
+    overflow: hidden;
+
+    &-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 100px;
+      background: linear-gradient(90deg, $color-success, $color-warning, $color-accent);
+      transition: width 0.1s linear;
+      box-shadow: 0 0 20px rgba($color-accent, 0.4);
+    }
+
+    &-label {
+      margin-top: 20px;
+      margin-bottom: 1.5rem;
+      font-family: $font-mono;
+      font-size: 1.5rem;
+      font-weight: 600;
+      color: $color-text;
+
+      span:first-child {
+        color: $color-primary;
+        font-size: 2rem;
+      }
+    }
+  }
+
+  &__text {
+    color: $color-text-muted;
+    font-size: 1rem;
+    margin-top: 1rem;
+  }
+
+  // Status area with badges
+  &__status {
+    margin-top: 2rem;
+    min-height: 120px;
+  }
+
+  &__status-alert,
+  &__status-ok {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 24px;
+    border-radius: 12px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all 0.5s $ease-out-expo;
+
+    &.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  &__status-alert {
+    background: rgba($color-accent, 0.1);
+    border: 1px solid rgba($color-accent, 0.25);
+    color: $color-accent;
+    margin-bottom: 1rem;
+
+    i {
+      font-size: 1.1rem;
+      animation: pulse-icon 1s ease-in-out infinite;
+    }
+  }
+
+  &__status-ok {
+    background: rgba($color-success, 0.1);
+    border: 1px solid rgba($color-success, 0.25);
+    color: $color-success;
+    margin-top: 1rem;
+  }
+
+  &__badges {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  &__badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border-radius: 10px;
+    background: $color-surface;
+    border: 1px solid rgba($color-accent, 0.2);
+    font-family: $font-mono;
+    font-size: 0.82rem;
+    color: $color-text;
+    opacity: 0;
+    transform: translateY(15px) scale(0.9);
+    transition: all 0.4s $ease-out-expo;
+
+    &.shed {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      border-color: rgba($color-accent, 0.5);
+      box-shadow: 0 0 20px rgba($color-accent, 0.15);
+
+      i {
+        color: $color-accent;
+      }
+    }
+
+    &.restored {
+      border-color: rgba($color-success, 0.5);
+      box-shadow: 0 0 20px rgba($color-success, 0.15);
+
+      i {
+        color: $color-success;
+      }
+    }
+
+    i {
+      font-size: 1rem;
+      color: $color-text-muted;
+      transition: color 0.3s;
+    }
+
+    small {
+      color: $color-text-dim;
+      font-size: 0.7rem;
+    }
+  }
+}
+
+@keyframes pulse-icon {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}

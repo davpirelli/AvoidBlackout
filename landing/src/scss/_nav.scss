@@ -1,0 +1,80 @@
+@use 'variables' as *;
+
+.nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px clamp(24px, 5vw, 60px);
+  transition: all 0.4s $ease-out-expo;
+  backdrop-filter: blur(0px);
+
+  &.scrolled {
+    padding: 14px clamp(24px, 5vw, 60px);
+    backdrop-filter: blur(20px);
+    background: rgba($color-bg, 0.8);
+    border-bottom: 1px solid rgba($color-primary, 0.08);
+  }
+
+  &__logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 1.1rem;
+    letter-spacing: -0.01em;
+
+    i {
+      color: $color-primary;
+      font-size: 1.3rem;
+    }
+  }
+
+  &__links {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+
+    a {
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: $color-text-muted;
+      transition: color 0.3s;
+      letter-spacing: 0.01em;
+
+      &:hover {
+        color: $color-text;
+      }
+    }
+
+    @media (max-width: 860px) {
+      gap: 16px;
+
+      a:not(.nav__cta) {
+        display: none;
+      }
+    }
+  }
+
+  &__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 18px;
+    border: 1px solid rgba($color-primary, 0.3);
+    border-radius: 8px;
+    color: $color-primary !important;
+    font-family: $font-mono;
+    font-size: 0.8rem !important;
+    transition: all 0.3s $ease-out-expo;
+
+    &:hover {
+      background: rgba($color-primary, 0.1);
+      border-color: $color-primary;
+    }
+  }
+}
